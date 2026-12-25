@@ -1,0 +1,85 @@
+import { lazy } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import MainLayout from '@/components/layout/MainLayout';
+import AuthLayout from '@/components/layout/AuthLayout';
+import DashboardLayout from '@/components/layout/DashboardLayout';
+import ProtectedRoute from './ProtectedRoute';
+import { adminRoutes } from '@/admin/routes';
+
+// Route-level code splitting: each page is its own chunk.
+const Home = lazy(() => import('@/pages/Home'));
+const Auctions = lazy(() => import('@/pages/Auctions'));
+const UpcomingAuctions = lazy(() => import('@/pages/UpcomingAuctions'));
+const AuctionResults = lazy(() => import('@/pages/AuctionResults'));
+const Vehicles = lazy(() => import('@/pages/Vehicles'));
+const PropertyDetails = lazy(() => import('@/pages/PropertyDetails'));
+const Categories = lazy(() => import('@/pages/Categories'));
+const Banks = lazy(() => import('@/pages/Banks'));
+const Locations = lazy(() => import('@/pages/Locations'));
+const HowItWorks = lazy(() => import('@/pages/HowItWorks'));
+const BuyersGuide = lazy(() => import('@/pages/BuyersGuide'));
+const Faq = lazy(() => import('@/pages/Faq'));
+const About = lazy(() => import('@/pages/About'));
+const Contact = lazy(() => import('@/pages/Contact'));
+const Membership = lazy(() => import('@/pages/Membership'));
+const Login = lazy(() => import('@/pages/Login'));
+const Register = lazy(() => import('@/pages/Register'));
+const ForgotPassword = lazy(() => import('@/pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
+const Overview = lazy(() => import('@/pages/dashboard/Overview'));
+const Profile = lazy(() => import('@/pages/dashboard/Profile'));
+const Kyc = lazy(() => import('@/pages/dashboard/Kyc'));
+const Saved = lazy(() => import('@/pages/dashboard/Saved'));
+const Bids = lazy(() => import('@/pages/dashboard/Bids'));
+const Notifications = lazy(() => import('@/pages/dashboard/Notifications'));
+const Settings = lazy(() => import('@/pages/dashboard/Settings'));
+const NotFound = lazy(() => import('@/pages/NotFound'));
+
+export default function AppRoutes() {
+  return (
+    <Routes>
+      {/* Admin panel: its own layout and guard (src/admin/routes.jsx), outside the public site's layout. */}
+      {adminRoutes}
+      <Route element={<MainLayout />}>
+        <Route index element={<Home />} />
+        <Route path="auctions" element={<Auctions />} />
+        <Route path="auctions/upcoming" element={<UpcomingAuctions />} />
+        <Route path="auctions/past" element={<AuctionResults />} />
+        <Route path="auctions/results" element={<Navigate to="/auctions/past" replace />} />
+        <Route path="auctions/vehicles" element={<Vehicles />} />
+        <Route path="properties/:id" element={<PropertyDetails />} />
+        <Route path="categories" element={<Categories />} />
+        <Route path="banks" element={<Banks />} />
+        <Route path="locations" element={<Locations />} />
+        <Route path="how-it-works" element={<HowItWorks />} />
+        <Route path="buyers-guide" element={<BuyersGuide />} />
+        <Route path="faq" element={<Faq />} />
+        <Route path="about" element={<About />} />
+        <Route path="contact" element={<Contact />} />
+        <Route path="membership" element={<Membership />} />
+
+        <Route element={<AuthLayout />}>
+          <Route path="login" element={<Login />} />
+          <Route path="register" element={<Register />} />
+          <Route path="forgot-password" element={<ForgotPassword />} />
+          <Route path="reset-password" element={<ResetPassword />} />
+        </Route>
+
+        <Route element={<ProtectedRoute />}>
+          <Route path="dashboard" element={<DashboardLayout />}>
+            <Route index element={<Overview />} />
+            <Route path="profile" element={<Profile />} />
+            <Route path="kyc" element={<Kyc />} />
+            <Route path="saved" element={<Saved />} />
+            <Route path="bids" element={<Bids />} />
+            <Route path="notifications" element={<Notifications />} />
+            <Route path="settings" element={<Settings />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Route>
+
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
+}

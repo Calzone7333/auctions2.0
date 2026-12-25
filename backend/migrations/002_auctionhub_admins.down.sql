@@ -1,0 +1,25 @@
+-- =====================================================================================
+-- Migration 002_auctionhub_admins  (DOWN / rollback)
+-- Status: PREPARED, NOT EXECUTED. Run only with the owner's explicit approval.
+--
+-- Removes ONLY the `auctionhub_admins` table created by 002_auctionhub_admins.up.sql.
+-- No other table is touched: `users`, `auctions` and every table the other application uses stay
+-- exactly as they are. Nothing else references this table, so the DROP cannot cascade elsewhere.
+--
+-- EFFECT: every AuctionHub admin account in the table is permanently deleted, and all Admin Panel
+-- sign-ins stop working (the panel answers 503 until the table exists again). If the table holds
+-- any accounts, take a backup first, for example:
+--
+--   mysqldump --single-transaction --no-tablespaces aquection_db auctionhub_admins > auctionhub_admins.backup.sql
+--
+-- Before running, set ADMIN_AUTH_APPROVED=false and ADMIN_PANEL_APPROVED=false so the application stops using the table.
+--
+-- Run as:  a DBA account with DROP on aquection_db.auctionhub_admins.
+-- Verify:  SELECT COUNT(*) FROM information_schema.TABLES
+--            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'auctionhub_admins';   → 0
+--
+-- If a GRANT on this table was approved and applied separately, revoke it separately too:
+--   REVOKE SELECT, INSERT, UPDATE ON aquection_db.auctionhub_admins FROM '<admin_db_user>'@'<host>';
+-- =====================================================================================
+
+DROP TABLE IF EXISTS auctionhub_admins;

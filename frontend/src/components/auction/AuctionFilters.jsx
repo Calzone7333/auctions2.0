@@ -1,0 +1,68 @@
+import { useEffect, useState } from 'react';
+import { Search, X } from 'lucide-react';
+import { ALL_CATEGORIES, BUDGETS } from '@/data/categories';
+import { formatCount } from '@/utils/format';
+import { Button, Input, Select } from '@/components/ui';
+
+const withCount = (label, count) => (count != null ? `${label} (${formatCount(count)})` : label);
+
+/**
+ * Filter panel. `values` are the current URL filters; `onChange(patch)` updates them.
+ * `options` = GET /api/auctions/filters data (may be null while loading or on error).
+ */
+export default function AuctionFilters({ values, options, onChange, onClear, activeCount, hide = [] }) {
+  const [q, setQ] = useState(values.q ?? '');
+  useEffect(() => setQ(values.q ?? ''), [values.q]);
+
+  const counts = Object.fromEntries((options?.categories ?? []).map((c) => [c.value, c.count]));
+  const categoryOptions = [{ value: '', label: 'All property types' }, ...ALL_CATEGORIES
+    .filter((c) => !options || counts[c.slug] > 0 || values.category === c.slug)
+    .map((c) => ({ value: c.slug, label: withCount(c.name, counts[c.slug]) }))];
+  const cityOptions = [{ value: '', label: options ? 'All cities' : 'Loading cities…' }, ...(options?.cities ?? []).map((c) => ({ value: c.value, label: withCount(c.label, c.count) }))];
+  if (values.city && !cityOptions.some((o) => o.value === values.city)) cityOptions.push({ value: values.city, label: values.city });
+  const bankOptions = [{ value: '', label: options ? 'All banks' : 'Loading banks…' }, ...(options?.banks ?? []).map((b) => ({ value: b.value, label: withCount(b.label, b.count) }))];
+  if (values.bank && !bankOptions.some((o) => o.value === values.bank)) bankOptions.push({ value: values.bank, label: values.bank });
+  const possessionOptions = [{ value: '', label: 'Any possession' }, ...(options?.possession ?? [
+    { value: 'physical', label: 'Physical' }, { value: 'symbolic', label: 'Symbolic' },
+  ]).map((p) => ({ value: p.value, label: withCount(p.label, p.count) }))];
+
+  const budget = `${values.minPrice ?? ''}-${values.maxPrice ?? ''}`;
+  const budgetOptions = BUDGETS.some((b) => b.value === budget) || budget === '-'
+    ? BUDGETS
+    : [...BUDGETS, { value: budget, label: 'Custom range' }];
+
+  const submitQ = (e) => {
+    e.preventDefault();
+    const v = q.trim();
+    if (v.length === 1) return; // API needs at least 2 characters
+    onChange({ q: v });
+  };
+  const set = (key) => (e) => onChange({ [key]: e.target.value });
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={submitQ} role="search" className="space-y-1.5">
+        <Input
+          label="Keyword" icon={Search} placeholder="Locality, city, bank or property ID" value={q} maxLength={100}
+          onChange={(e) => setQ(e.target.value)}
+          hint={q.trim().length === 1 ? 'Type at least 2 characters.' : 'Press Enter to search.'}
+        />
+      </form>
+      {!hide.includes('category') && <Select label="Property type" value={values.category ?? ''} onChange={set('category')} options={categoryOptions} />}
+      <Select label="City" value={values.city ?? ''} onChange={set('city')} options={cityOptions} />
+      <Select
+        label="Reserve price" value={budget === '-' ? '' : budget} options={budgetOptions}
+        onChange={(e) => { const [minPrice = '', maxPrice = ''] = e.target.value.split('-'); onChange({ minPrice, maxPrice }); }}
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Auction from" type="date" value={values.from ?? ''} max={values.to || undefined} onChange={set('from')} />
+        <Input label="Auction to" type="date" value={values.to ?? ''} min={values.from || undefined} onChange={set('to')} />
+      </div>
+      <Select label="Bank" value={values.bank ?? ''} onChange={set('bank')} options={bankOptions} />
+      <Select label="Possession" value={values.possession ?? ''} onChange={set('possession')} options={possessionOptions} />
+      {activeCount > 0 && (
+        <Button type="button" variant="ghost" icon={X} className="w-full" onClick={onClear}>Clear {activeCount} filter{activeCount > 1 ? 's' : ''}</Button>
+      )}
+    </div>
+  );
+}

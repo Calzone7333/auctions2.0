@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* ---- Design tokens ---------------------------------------------------- */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Brand navy: trust, banking */
+  --color-brand-50: #eef3fa;
+  --color-brand-100: #d6e2f2;
+  --color-brand-200: #adc4e4;
+  --color-brand-300: #7d9fd0;
+  --color-brand-400: #4f78b6;
+  --color-brand-500: #335c9b;
+  --color-brand-600: #24477d;
+  --color-brand-700: #1b3863;
+  --color-brand-800: #142d52;
+  --color-brand-900: #102a4c;
+  --color-brand-950: #0a1a31;
+
+  /* Accent gold: calls to action, highlights */
+  --color-accent-50: #fdf8eb;
+  --color-accent-100: #f9ecc7;
+  --color-accent-200: #f3d78b;
+  --color-accent-300: #edc053;
+  --color-accent-400: #e0a526;
+  --color-accent-500: #c98a16;
+  --color-accent-600: #a96a11;
+  --color-accent-700: #864e12;
+
+  /* Status */
+  --color-success-50: #ecfdf3;
+  --color-success-600: #15803d;
+  --color-warning-50: #fffbeb;
+  --color-warning-600: #b45309;
+  --color-danger-50: #fef2f2;
+  --color-danger-600: #dc2626;
+
+  --radius-card: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(16 42 76 / 0.06), 0 4px 16px rgb(16 42 76 / 0.06);
+  --shadow-card-hover: 0 2px 4px rgb(16 42 76 / 0.08), 0 12px 32px rgb(16 42 76 / 0.12);
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased;
+  }
+  h1, h2, h3, h4 { @apply text-brand-950 font-semibold tracking-tight; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-accent-400; }
+}
+
+@layer components {
+  .container-page { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+  .section { @apply py-12 sm:py-16 lg:py-20; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

@@ -1,0 +1,288 @@
+{
+  "note": "AI-generated for AuctionHub (Figma AI, 24 Dec 2026). Owned by the project; no third-party licence. fallback/* images must ONLY be shown when a listing has no usable database photo, labelled \"Representative image\", never as the property photo.",
+  "pages": {
+    "home-hero": {
+      "alt": "City skyline at dusk with modern apartment towers and a bank building under a navy sky",
+      "large": {
+        "src": "/assets/images/pages/home-hero-1600.webp",
+        "width": 1600,
+        "height": 900,
+        "kb": 112
+      },
+      "small": {
+        "src": "/assets/images/pages/home-hero-800.webp",
+        "width": 800,
+        "height": 450,
+        "kb": 40
+      }
+    },
+    "about": {
+      "alt": "Bright modern meeting room with navy chairs and property documents on the table",
+      "large": {
+        "src": "/assets/images/pages/about-1600.webp",
+        "width": 1600,
+        "height": 900,
+        "kb": 80
+      },
+      "small": {
+        "src": "/assets/images/pages/about-800.webp",
+        "width": 800,
+        "height": 450,
+        "kb": 32
+      }
+    },
+    "contact": {
+      "alt": "Reception desk with a desk phone and a gold lamp in front of a navy wall",
+      "large": {
+        "src": "/assets/images/pages/contact-1600.webp",
+        "width": 1600,
+        "height": 900,
+        "kb": 58
+      },
+      "small": {
+        "src": "/assets/images/pages/contact-800.webp",
+        "width": 800,
+        "height": 450,
+        "kb": 25
+      }
+    },
+    "how-it-works": {
+      "alt": "Property sale notice, house key, magnifying glass and floor plan on a navy desk",
+      "large": {
+        "src": "/assets/images/pages/how-it-works-1600.webp",
+        "width": 1600,
+        "height": 900,
+        "kb": 81
+      },
+      "small": {
+        "src": "/assets/images/pages/how-it-works-800.webp",
+        "width": 800,
+        "height": 450,
+        "kb": 33
+      }
+    },
+    "faq": {
+      "alt": "Quiet reading corner with a navy armchair, shelves of binders and a gold lamp",
+      "large": {
+        "src": "/assets/images/pages/faq-1600.webp",
+        "width": 1600,
+        "height": 900,
+        "kb": 91
+      },
+      "small": {
+        "src": "/assets/images/pages/faq-800.webp",
+        "width": 800,
+        "height": 450,
+        "kb": 39
+      }
+    },
+    "buyers-guide": {
+      "alt": "Inspection checklist, hard hat, measuring tape and house key on a desk by a window",
+      "large": {
+        "src": "/assets/images/pages/buyers-guide-1600.webp",
+        "width": 1600,
+        "height": 900,
+        "kb": 75
+      },
+      "small": {
+        "src": "/assets/images/pages/buyers-guide-800.webp",
+        "width": 800,
+        "height": 450,
+        "kb": 34
+      }
+    },
+    "membership": {
+      "alt": "Gold card and gold pen on a navy leather surface",
+      "large": {
+        "src": "/assets/images/pages/membership-1600.webp",
+        "width": 1600,
+        "height": 900,
+        "kb": 46
+      },
+      "small": {
+        "src": "/assets/images/pages/membership-800.webp",
+        "width": 800,
+        "height": 450,
+        "kb": 12
+      }
+    }
+  },
+  "fallback": {
+    "apartments": [
+      {
+        "name": "apartments-1",
+        "alt": "Representative image of an apartment building",
+        "large": {
+          "src": "/assets/images/fallback/apartments-1-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 95
+        },
+        "small": {
+          "src": "/assets/images/fallback/apartments-1-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 28
+        }
+      },
+      {
+        "name": "apartments-2",
+        "alt": "Representative image of an apartment interior",
+        "large": {
+          "src": "/assets/images/fallback/apartments-2-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 22
+        },
+        "small": {
+          "src": "/assets/images/fallback/apartments-2-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 8
+        }
+      }
+    ],
+    "houses": [
+      {
+        "name": "houses-1",
+        "alt": "Representative image of an independent house",
+        "large": {
+          "src": "/assets/images/fallback/houses-1-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 95
+        },
+        "small": {
+          "src": "/assets/images/fallback/houses-1-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 27
+        }
+      },
+      {
+        "name": "houses-2",
+        "alt": "Representative image of a villa",
+        "large": {
+          "src": "/assets/images/fallback/houses-2-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 78
+        },
+        "small": {
+          "src": "/assets/images/fallback/houses-2-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 21
+        }
+      }
+    ],
+    "land": [
+      {
+        "name": "land",
+        "alt": "Representative image of a vacant residential plot",
+        "large": {
+          "src": "/assets/images/fallback/land-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 123
+        },
+        "small": {
+          "src": "/assets/images/fallback/land-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 33
+        }
+      }
+    ],
+    "commercial": [
+      {
+        "name": "commercial",
+        "alt": "Representative image of a commercial building",
+        "large": {
+          "src": "/assets/images/fallback/commercial-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 63
+        },
+        "small": {
+          "src": "/assets/images/fallback/commercial-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 20
+        }
+      }
+    ],
+    "industrial": [
+      {
+        "name": "industrial",
+        "alt": "Representative image of an industrial warehouse",
+        "large": {
+          "src": "/assets/images/fallback/industrial-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 36
+        },
+        "small": {
+          "src": "/assets/images/fallback/industrial-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 11
+        }
+      }
+    ],
+    "vehicles": [
+      {
+        "name": "vehicles",
+        "alt": "Representative image of vehicles and machinery",
+        "large": {
+          "src": "/assets/images/fallback/vehicles-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 59
+        },
+        "small": {
+          "src": "/assets/images/fallback/vehicles-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 18
+        }
+      }
+    ],
+    "agricultural": [
+      {
+        "name": "agricultural",
+        "alt": "Representative image of agricultural land",
+        "large": {
+          "src": "/assets/images/fallback/agricultural-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 95
+        },
+        "small": {
+          "src": "/assets/images/fallback/agricultural-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 26
+        }
+      }
+    ],
+    "other": [
+      {
+        "name": "generic",
+        "alt": "Representative image of a bank auction property",
+        "large": {
+          "src": "/assets/images/fallback/generic-960.webp",
+          "width": 960,
+          "height": 600,
+          "kb": 17
+        },
+        "small": {
+          "src": "/assets/images/fallback/generic-480.webp",
+          "width": 480,
+          "height": 300,
+          "kb": 7
+        }
+      }
+    ]
+  }
+}
