@@ -69,6 +69,27 @@ describe('catalog', () => {
     assert.ok(!/auction_date > \?\) AND/.test(statuses.sql.split('WHERE')[1] ?? ''), 'status facet ignores the status filter');
   });
 
+  // The subtype facet selects the subtype expression itself (other queries may only filter on it).
+  const isSubtypeFacet = (sql) => /^SELECT \(CASE \(CASE /.test(sql.trim());
+  test('facets: residential subtype counts keep every other filter but ignore the subtype choice', async () => {
+    const { run: base, seen } = fakeRun();
+    const run = async (sql, params) => (isSubtypeFacet(sql)
+      ? (seen.push({ sql, params }), [{ slug: 'apartment', n: 54 }, { slug: null, n: 900 }])
+      : base(sql, params));
+    const svc = createCatalogService({ run, now: NOW, cache: noCache, filterOptions: async () => ({ cities: [{ value: 'Chennai', variants: ['Chennai'] }] }) });
+    const fa = await svc.facets({ status: 'upcoming', category: 'residential', city: 'Chennai', subtype: ['duplex'] });
+    assert.deepEqual(fa.residentialSubtypes, [
+      { value: 'apartment', label: 'Flat', count: 54 },
+      { value: 'independent-house', label: 'Independent House', count: 0 },
+      { value: 'duplex', label: 'Duplex House', count: 0 },
+    ], 'all three, fixed order; rows outside Residential (slug NULL) are not counted');
+    const q = seen.find((s) => isSubtypeFacet(s.sql));
+    assert.ok(q, 'subtype facet query ran');
+    assert.ok(q.params.some((p) => Array.isArray(p) && p.includes('Chennai')), 'keeps the city filter');
+    assert.ok(q.params.includes(NOW()), 'keeps the status filter');
+    assert.ok(!q.params.some((p) => Array.isArray(p) && p.length === 1 && p[0] === 'duplex'), 'ignores its own subtype filter');
+  });
+
   test('routes: /catalog takes no parameters; /facets accepts the listing parameters and rejects unknown ones', async () => {
     const calls = [];
     const app = express();

@@ -53,6 +53,40 @@ export function categorySql(column = 'property_type') {
   };
 }
 
+// ---------------------------------------------------------------- residential subtypes
+/**
+ * Finer split of the Residential group, derived from the same free-text `property_type` (no new column):
+ *   apartment          = category 'apartments' (flat / apartment / floor)
+ *   duplex             = category 'houses' whose type mentions "duplex"
+ *   independent-house  = every other 'houses' row (house, villa, bungalow, building, residence, …)
+ * Rows outside Residential (incl. empty or unrecognised types → 'other') have no subtype, so they never match.
+ */
+export const RESIDENTIAL_SUBTYPES = [
+  { slug: 'apartment', name: 'Flat' },
+  { slug: 'independent-house', name: 'Independent House' },
+  { slug: 'duplex', name: 'Duplex House' },
+];
+export const RESIDENTIAL_SUBTYPE_SLUGS = RESIDENTIAL_SUBTYPES.map((s) => s.slug);
+const DUPLEX_PATTERN = '\\bduplex';
+const duplexRe = new RegExp(DUPLEX_PATTERN, 'i');
+
+/** 'apartment' | 'independent-house' | 'duplex' | null, from a free-text property type. */
+export function residentialSubtype(propertyType) {
+  const { slug } = categorize(propertyType);
+  if (slug === 'apartments') return 'apartment';
+  if (slug === 'houses') return duplexRe.test(cleanText(propertyType) ?? '') ? 'duplex' : 'independent-house';
+  return null;
+}
+
+/** SQL expression computing residentialSubtype() in MySQL (NULL outside Residential). Returns { sql, params }. */
+export function residentialSubtypeSql(column = 'property_type') {
+  const c = categorySql(column);
+  return {
+    sql: `(CASE ${c.sql} WHEN 'apartments' THEN 'apartment' WHEN 'houses' THEN (CASE WHEN ${column} REGEXP ? THEN 'duplex' ELSE 'independent-house' END) END)`,
+    params: [...c.params, `(?i)${DUPLEX_PATTERN}`],
+  };
+}
+
 // ---------------------------------------------------------------- text
 const PICTO = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3]/gu;
 

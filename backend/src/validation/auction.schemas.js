@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CATEGORY_GROUPS, CATEGORY_SLUGS } from '../utils/auctionMapper.js';
+import { CATEGORY_GROUPS, CATEGORY_SLUGS, RESIDENTIAL_SUBTYPE_SLUGS } from '../utils/auctionMapper.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD').refine((s) => !Number.isNaN(Date.parse(s)), 'is not a valid date');
 const money = z.coerce.number({ error: 'must be a number' }).min(0, 'must be 0 or more').max(1e13, 'is too large');
@@ -23,6 +23,11 @@ export const listQuerySchema = z
     from: date.optional(),
     to: date.optional(),
     possession: z.enum(['physical', 'symbolic']).optional(),
+    // Residential subtypes, comma-separated (e.g. "apartment,duplex"); matches any of them.
+    subtype: z.string().trim().max(100)
+      .transform((s) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))])
+      .pipe(z.array(z.enum(RESIDENTIAL_SUBTYPE_SLUGS, { error: `must be one or more of: ${RESIDENTIAL_SUBTYPE_SLUGS.join(', ')}` })).min(1, 'must name at least one subtype'))
+      .optional(),
     sort: z.enum(SORTS).optional(),
     hasImage: z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1').optional(),
   }, { error: (iss) => (iss.code === 'unrecognized_keys' ? `unknown parameter(s): ${iss.keys.join(', ')}` : undefined) })

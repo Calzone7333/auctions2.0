@@ -115,3 +115,15 @@ test('category groups expand to existing slugs only', async () => {
   assert.deepEqual(categorySlugsFor('residential'), ['apartments', 'houses']);
   assert.deepEqual(categorySlugsFor('land'), ['land']);
 });
+
+test('residentialSubtype: derived from free-text property_type, null outside Residential', async () => {
+  const { residentialSubtype } = await import('../src/utils/auctionMapper.js');
+  const cases = {
+    'Residential Flat': 'apartment', 'APARTMENT': 'apartment', 'Flat with car parking': 'apartment', 'Ground floor': 'apartment',
+    'Independent House': 'independent-house', 'Residential house': 'independent-house', 'Villa': 'independent-house', 'Residential Building': 'independent-house',
+    'Duplex House': 'duplex', 'DUPLEX': 'duplex', 'Duplex villa': 'duplex',
+    'Duplex Flat': 'apartment', // flat wins, as in the category rules
+    'Commercial building': null, 'Vacant land': null, 'Car': null, '': null, null: null, '   ': null,
+  };
+  for (const [input, want] of Object.entries(cases)) assert.equal(residentialSubtype(input === 'null' ? null : input), want, input);
+});

@@ -4,7 +4,7 @@ import { cached } from '../utils/cache.js';
 import { buildListQuery, statusSql, resolveSort } from './auctionQuery.js';
 import {
   CARD_COLUMNS, DETAIL_COLUMNS, CATEGORY_RULES, OTHER_CATEGORY, POSSESSION_LABELS,
-  addDaysIST, canonicalCity, categorySql, cleanText, normalizePossession, nowIST, toCard, toDetail,
+  RESIDENTIAL_SUBTYPES, addDaysIST, canonicalCity, categorySql, residentialSubtypeSql, cleanText, normalizePossession, nowIST, toCard, toDetail,
 } from '../utils/auctionMapper.js';
 
 const MIN = 60_000;
@@ -28,7 +28,8 @@ export const getFilterOptions = () =>
   cached('filters', 5 * MIN, async () => {
     const now = nowIST();
     const cat = categorySql();
-    const [cityRows, bankRows, catRows, posRows] = await Promise.all([
+    const sub = residentialSubtypeSql();
+    const [cityRows, bankRows, catRows, posRows, subRows] = await Promise.all([
       query(`SELECT TRIM(city_name) AS v, COUNT(*) AS n FROM auctions
               WHERE is_active = 1 AND city_name IS NOT NULL AND TRIM(city_name) <> '' GROUP BY v`),
       query(`SELECT TRIM(bank_name) AS v, COUNT(*) AS n FROM auctions
@@ -36,6 +37,8 @@ export const getFilterOptions = () =>
       query(`SELECT ${cat.sql} AS slug, COUNT(*) AS n, SUM(auction_date > ?) AS upcoming
                FROM auctions WHERE is_active = 1 GROUP BY slug`, [...cat.params, now]),
       query(`SELECT possession AS v, COUNT(*) AS n FROM auctions WHERE is_active = 1 GROUP BY possession`),
+      query(`SELECT ${sub.sql} AS slug, COUNT(*) AS n, SUM(auction_date > ?) AS upcoming
+               FROM auctions WHERE is_active = 1 GROUP BY slug`, [...sub.params, now]),
     ]);
 
     const cityMap = new Map();
@@ -62,6 +65,11 @@ export const getFilterOptions = () =>
       value: c.slug, label: c.name, count: catCounts[c.slug]?.count ?? 0, upcoming: catCounts[c.slug]?.upcoming ?? 0,
     }));
 
+    const subCounts = Object.fromEntries(subRows.filter((r) => r.slug).map((r) => [r.slug, { count: Number(r.n), upcoming: Number(r.upcoming ?? 0) }]));
+    const residentialSubtypes = RESIDENTIAL_SUBTYPES.map((t) => ({
+      value: t.slug, label: t.name, count: subCounts[t.slug]?.count ?? 0, upcoming: subCounts[t.slug]?.upcoming ?? 0,
+    }));
+
     const pos = { physical: 0, symbolic: 0 };
     for (const r of posRows) { const p = normalizePossession(r.v); if (p) pos[p] += Number(r.n); }
 
@@ -70,6 +78,7 @@ export const getFilterOptions = () =>
       cities: [...cityMap.values()].sort(byCount),
       banks: [...bankMap.values()].sort(byCount),
       categories,
+      residentialSubtypes,
       possession: Object.entries(pos).map(([value, count]) => ({ value, label: POSSESSION_LABELS[value], count })),
     };
   });

@@ -71,3 +71,14 @@ test('category: a slug or a group becomes a parameterised IN list', () => {
   assert.match(build({ category: 'machinery-vehicles' }).sql, /END\) IN \('vehicles', 'machinery'\)/);
   assert.throws(() => build({ category: 'residential,land' }));
 });
+
+test('subtype: comma list is validated, de-duplicated and becomes one parameterised IN list', () => {
+  const r = build({ category: 'residential', subtype: 'apartment, duplex,apartment', status: 'all' });
+  assert.match(r.sql, /'apartment' WHEN 'houses' THEN \(CASE WHEN property_type REGEXP '\(\?i\)\\\\bduplex'/);
+  assert.match(r.sql, /END\) IN \('apartment', 'duplex'\)/);
+  assert.equal((r.where.match(/\?/g) ?? []).length, r.params.length);
+  assert.equal(listQuerySchema.safeParse({ subtype: 'villa' }).success, false);
+  assert.equal(listQuerySchema.safeParse({ subtype: ' , ' }).success, false);
+  assert.equal(listQuerySchema.safeParse({ subtype: "apartment' OR 1=1" }).success, false);
+  assert.doesNotMatch(build({ category: 'residential' }).sql, /THEN 'apartment'/); // no subtype → no extra condition
+});

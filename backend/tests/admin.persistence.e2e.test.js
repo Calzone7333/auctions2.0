@@ -308,6 +308,13 @@ describe('admin Add/Edit → MySQL → admin panel → public site (local test d
       assert.equal(fa.total, await total(qs), qs);
       for (const c of fa.cities) assert.equal(c.count, await total(`${qs.replace(/&?city=[^&]*/, '')}&city=${encodeURIComponent(c.value)}`), `${qs} city ${c.value}`);
     }
+    // Residential subtype counts = what ticking that subtype returns, with the other filters kept.
+    for (const qs of ['status=all', 'status=upcoming&category=residential', 'status=all&city=Chennai', 'status=all&subtype=duplex']) {
+      const fa = (await pub(`catalog/facets?${qs}`)).body.data;
+      assert.deepEqual(fa.residentialSubtypes.map((t) => t.value), ['apartment', 'independent-house', 'duplex'], qs);
+      const rest = qs.replace(/&?subtype=[^&]*/, '');
+      for (const t of fa.residentialSubtypes) assert.equal(t.count, await total(`${rest}&subtype=${t.value}`), `${qs} subtype ${t.value}`);
+    }
     // A newly published auction shows up in the counts straight away (admin saves clear the cache).
     const before = (await pub('catalog')).body.data.totals.count;
     const res = await send('post', '/auctions', { ...AUCTION, title: 'TESTE2E Catalog count check', listed: true, imageUrl: undefined, noticeUrl: undefined });

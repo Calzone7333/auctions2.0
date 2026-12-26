@@ -104,6 +104,21 @@ export const FILTER_CATEGORIES = [
   { value: 'other', label: 'Other' },
 ];
 
+/**
+ * Residential subtypes accepted by GET /api/auctions?subtype=a,b (backend RESIDENTIAL_SUBTYPES, derived from the
+ * free-text property_type). Labels here are the fallback while /api/auctions/filters loads.
+ */
+export const RESIDENTIAL_SUBTYPES = [
+  { value: 'apartment', label: 'Flat' },
+  { value: 'independent-house', label: 'Independent House' },
+  { value: 'duplex', label: 'Duplex House' },
+];
+/** "duplex, apartment,foo" → "apartment,duplex" (known values only, in a fixed order); '' when none. */
+export const normalizeSubtypes = (raw) => {
+  const want = new Set(String(raw ?? '').split(',').map((s) => s.trim()));
+  return RESIDENTIAL_SUBTYPES.filter((t) => want.has(t.value)).map((t) => t.value).join(',');
+};
+
 /** Backend category slug (card/detail `category.slug`) → display group, so cards never say "House" or "Villa". */
 const SLUG_TO_GROUP = {
   apartments: 'Residential', houses: 'Residential', commercial: 'Commercial', industrial: 'Industrial',

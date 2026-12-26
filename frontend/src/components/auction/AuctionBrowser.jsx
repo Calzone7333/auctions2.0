@@ -3,13 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, SearchX } from 'lucide-react';
 import { auctionService } from '@/services/auctionService';
 import { budgetToRange, SORT_OPTIONS, STATUS_TABS } from '@/data/categories';
+import { normalizeSubtypes } from '@/config/taxonomy';
 import { useAsync } from '@/hooks/useAsync';
 import { cn, formatCount } from '@/utils/format';
 import { Button, Card, EmptyState, Pagination, Select } from '@/components/ui';
 import AuctionGrid from './AuctionGrid';
 import AuctionFilters from './AuctionFilters';
 
-const FILTER_KEYS = ['q', 'category', 'city', 'bank', 'minPrice', 'maxPrice', 'from', 'to', 'possession'];
+const FILTER_KEYS = ['q', 'category', 'subtype', 'city', 'bank', 'minPrice', 'maxPrice', 'from', 'to', 'possession'];
 const PAGE_SIZE = 12;
 
 /** Reads filters from the URL. `budget=min-max` (from the homepage search) becomes minPrice/maxPrice. */
@@ -17,6 +18,7 @@ function readParams(sp) {
   const v = Object.fromEntries(FILTER_KEYS.map((k) => [k, sp.get(k) ?? '']));
   if (sp.get('budget') && !v.minPrice && !v.maxPrice) Object.assign(v, budgetToRange(sp.get('budget')));
   if (v.q.trim().length < 2) v.q = '';
+  v.subtype = normalizeSubtypes(v.subtype); // unknown values in a hand-edited URL are dropped, not sent (API → 400)
   const page = Number.parseInt(sp.get('page') ?? '1', 10);
   return { ...v, sort: sp.get('sort') ?? '', status: sp.get('status') ?? '', page: Number.isFinite(page) && page > 0 ? page : 1 };
 }
@@ -44,7 +46,15 @@ export default function AuctionBrowser({ fixedStatus, fixedFilters = {}, default
   const list = useAsync(() => auctionService.list(query), [key]);
   const opts = useAsync(() => auctionService.filters(), []);
 
+  // Residential subtype counts that follow the current tab and filters (not all-time totals).
+  const showSubtypes = values.category === 'residential' || !!values.subtype;
+  const facetKey = showSubtypes ? JSON.stringify({ ...query, page: '', limit: '', sort: '', subtype: '' }) : '';
+  const facets = useAsync(() => (facetKey ? auctionService.facets(query) : Promise.resolve(null)), [facetKey]);
+  const liveSubtypeCounts = facets.error ? null : facets.data?.data?.residentialSubtypes ?? null;
+
   const update = (patch, { keepPage = false } = {}) => {
+    // Residential subtypes only make sense inside Residential: leaving it drops them.
+    if ('category' in patch && patch.category !== 'residential') patch = { ...patch, subtype: '' };
     const next = new URLSearchParams(sp);
     next.delete('budget');
     for (const [k, v] of Object.entries(patch)) (v === '' || v == null ? next.delete(k) : next.set(k, String(v)));
@@ -81,7 +91,10 @@ export default function AuctionBrowser({ fixedStatus, fixedFilters = {}, default
         </Button>
         <Card className={cn('mt-4 p-5 lg:sticky lg:top-24 lg:mt-0 lg:block', showFilters ? 'block' : 'hidden')}>
           <h2 className="mb-4 text-base">Filter auctions</h2>
-          <AuctionFilters values={values} options={opts.data?.data} onChange={(p) => update(p)} onClear={clearFilters} activeCount={activeCount} hide={Object.keys(fixedFilters)} />
+          <AuctionFilters
+            values={values} options={opts.data?.data} onChange={(p) => update(p)} onClear={clearFilters} activeCount={activeCount} hide={Object.keys(fixedFilters)}
+            showSubtypes={showSubtypes} subtypeCounts={liveSubtypeCounts}
+          />
         </Card>
       </aside>
 

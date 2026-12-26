@@ -13,8 +13,8 @@ import { query } from '../config/db.js';
 import { env } from '../config/env.js';
 import { cached } from '../utils/cache.js';
 import {
-  CATEGORY_GROUPS, CATEGORY_RULES, OTHER_CATEGORY, POSSESSION_LABELS,
-  canonicalCity, categorySlugsFor, categorySql, cleanText, normalizePossession, nowIST,
+  CATEGORY_GROUPS, CATEGORY_RULES, OTHER_CATEGORY, POSSESSION_LABELS, RESIDENTIAL_SUBTYPES,
+  canonicalCity, categorySlugsFor, categorySql, cleanText, normalizePossession, nowIST, residentialSubtypeSql,
 } from '../utils/auctionMapper.js';
 import { buildListQuery, statusSql } from '../services/auctionQuery.js';
 import { getFilterOptions, getPlaceholderImages } from '../services/auction.service.js';
@@ -158,10 +158,12 @@ export function createCatalogService({ run = query, now = nowIST, filterOptions 
       const noCity = where({ city: undefined });
       const noBank = where({ bank: undefined });
       const noPossession = where({ possession: undefined });
+      const noSubtype = where({ subtype: undefined });
       const cat = categorySql();
+      const sub = residentialSubtypeSql();
       const sums = statusSums(t);
 
-      const [[totals], statusRow, catRows, cityRows, bankRows, typeRows, posRows] = await Promise.all([
+      const [[totals], statusRow, catRows, cityRows, bankRows, typeRows, posRows, subRows] = await Promise.all([
         run(`SELECT COUNT(*) AS total, MIN(reserve_price) AS minPrice, MAX(reserve_price) AS maxPrice FROM auctions WHERE ${full.where}`, full.params),
         run(`SELECT COUNT(*) AS \`all\`, ${sums.sql} FROM auctions WHERE ${noStatus.where}`, [...sums.params, ...noStatus.params]),
         run(`SELECT ${cat.sql} AS slug, COUNT(*) AS n FROM auctions WHERE ${noCategory.where} GROUP BY slug`, [...cat.params, ...noCategory.params]),
@@ -169,6 +171,7 @@ export function createCatalogService({ run = query, now = nowIST, filterOptions 
         run(`SELECT TRIM(bank_name) AS v, COUNT(*) AS n FROM auctions WHERE ${noBank.where} AND bank_name IS NOT NULL AND TRIM(bank_name) <> '' GROUP BY v`, noBank.params),
         run(`SELECT TRIM(property_type) AS v, COUNT(*) AS n FROM auctions WHERE ${full.where} AND property_type IS NOT NULL AND TRIM(property_type) <> '' GROUP BY v`, full.params),
         run(`SELECT possession AS v, COUNT(*) AS n FROM auctions WHERE ${noPossession.where} GROUP BY possession`, noPossession.params),
+        run(`SELECT ${sub.sql} AS slug, COUNT(*) AS n FROM auctions WHERE ${noSubtype.where} GROUP BY slug`, [...sub.params, ...noSubtype.params]),
       ]);
 
       const cityMap = new Map();
@@ -192,6 +195,7 @@ export function createCatalogService({ run = query, now = nowIST, filterOptions 
       for (const r of posRows) { const p = normalizePossession(r.v); if (p) pos[p] += num(r.n); }
       const byCount = (a, b) => b.count - a.count || a.label.localeCompare(b.label);
       const sr = statusRow[0] ?? {};
+      const subCounts = Object.fromEntries(subRows.filter((r) => r.slug).map((r) => [r.slug, num(r.n)]));
 
       return {
         total: num(totals?.total),
@@ -200,6 +204,8 @@ export function createCatalogService({ run = query, now = nowIST, filterOptions 
         cities: [...cityMap.values()].sort(byCount),
         banks: [...bankMap.values()].sort(byCount),
         propertyTypes: mergeText(typeRows, TYPES_IN_FACETS),
+        // All three residential subtypes, always in the same order (0 when none match the other filters).
+        residentialSubtypes: RESIDENTIAL_SUBTYPES.map((t) => ({ value: t.slug, label: t.name, count: subCounts[t.slug] ?? 0 })),
         possession: Object.entries(pos).filter(([, n]) => n > 0).map(([value, count]) => ({ value, label: POSSESSION_LABELS[value], count })),
         price: { min: totals?.minPrice == null ? null : Number(totals.minPrice), max: totals?.maxPrice == null ? null : Number(totals.maxPrice) },
         generatedAt: new Date().toISOString(),

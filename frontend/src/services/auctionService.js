@@ -5,7 +5,7 @@ import { withAuth } from './authService';
 // Responses: { success, data, meta? }. The api client already unwraps to that envelope.
 
 /** Only these query keys are accepted by GET /api/auctions (unknown keys → 400). */
-export const LIST_PARAMS = ['page', 'limit', 'q', 'status', 'category', 'city', 'bank', 'minPrice', 'maxPrice', 'from', 'to', 'possession', 'sort'];
+export const LIST_PARAMS = ['page', 'limit', 'q', 'status', 'category', 'city', 'bank', 'minPrice', 'maxPrice', 'from', 'to', 'possession', 'subtype', 'sort'];
 
 const clean = (params = {}) =>
   Object.fromEntries(Object.entries(params).filter(([k, v]) => LIST_PARAMS.includes(k) && v !== '' && v != null));
@@ -19,6 +19,14 @@ export const auctionService = {
   stats: () => api.get('/auctions/stats'),
   /** → { data: { cities[], banks[], categories[], possession[] } } each { value, label, count } */
   filters: () => api.get('/auctions/filters'),
+  /**
+   * Counts for the current listing query → { data: { residentialSubtypes?: [{ value, label, count }], … } }.
+   * Paging, order and the subtype itself don't change the counts, so they are not sent.
+   */
+  facets: (params = {}) => {
+    const { page, limit, sort, subtype, ...rest } = params; // eslint-disable-line no-unused-vars
+    return api.get('/catalog/facets', { params: clean(rest) });
+  },
   /** id or property_id → { data: AuctionDetail } */
   getById: (id) => api.get(`/auctions/${encodeURIComponent(id)}`),
   /** Signed-in only: full details when the public endpoint answers access:"preview" (login-gated details). */

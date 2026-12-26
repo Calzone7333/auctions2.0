@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { BUDGETS } from '@/data/categories';
-import { FILTER_CATEGORIES, countFor } from '@/config/taxonomy';
+import { FILTER_CATEGORIES, RESIDENTIAL_SUBTYPES, countFor, normalizeSubtypes } from '@/config/taxonomy';
 import { formatCount } from '@/utils/format';
 import { Button, Input, Select } from '@/components/ui';
 
@@ -10,8 +10,11 @@ const withCount = (label, count) => (count != null ? `${label} (${formatCount(co
 /**
  * Filter panel. `values` are the current URL filters; `onChange(patch)` updates them.
  * `options` = GET /api/auctions/filters data (may be null while loading or on error).
+ * `showSubtypes` adds the Residential "Property type" checkboxes (URL value: subtype=apartment,duplex).
+ * `subtypeCounts` = [{ value, label, count }] for the current filters (GET /api/catalog/facets); when missing,
+ * the all-time counts from `options.residentialSubtypes` are used instead.
  */
-export default function AuctionFilters({ values, options, onChange, onClear, activeCount, hide = [] }) {
+export default function AuctionFilters({ values, options, onChange, onClear, activeCount, hide = [], showSubtypes = false, subtypeCounts }) {
   const [q, setQ] = useState(values.q ?? '');
   useEffect(() => setQ(values.q ?? ''), [values.q]);
 
@@ -43,6 +46,14 @@ export default function AuctionFilters({ values, options, onChange, onClear, act
   };
   const set = (key) => (e) => onChange({ [key]: e.target.value });
 
+  const subtypeLabelId = useId();
+  const selectedSubtypes = values.subtype ? values.subtype.split(',') : [];
+  const countsByValue = Object.fromEntries((subtypeCounts ?? options?.residentialSubtypes ?? []).map((t) => [t.value, t]));
+  const subtypes = RESIDENTIAL_SUBTYPES.map((t) => ({ ...t, label: countsByValue[t.value]?.label ?? t.label, count: countsByValue[t.value]?.count }));
+  const toggleSubtype = (value, on) => onChange({
+    subtype: normalizeSubtypes((on ? [...selectedSubtypes, value] : selectedSubtypes.filter((v) => v !== value)).join(',')),
+  });
+
   return (
     <div className="space-y-4">
       <form onSubmit={submitQ} role="search" className="space-y-1.5">
@@ -53,6 +64,30 @@ export default function AuctionFilters({ values, options, onChange, onClear, act
         />
       </form>
       {!hide.includes('category') && <Select label="Category" value={values.category ?? ''} onChange={set('category')} options={categoryOptions} />}
+      {showSubtypes && (
+        <div role="group" aria-labelledby={subtypeLabelId}>
+          <div className="mb-1.5 flex items-baseline justify-between gap-2">
+            <span id={subtypeLabelId} className="text-sm font-medium text-slate-700">Property type</span>
+            {selectedSubtypes.length > 0 && (
+              <button type="button" aria-label="Clear property type" onClick={() => onChange({ subtype: '' })} className="rounded text-xs font-medium text-brand-700 hover:text-brand-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="space-y-0.5 rounded-lg border border-line bg-surface p-1">
+            {subtypes.map((t) => (
+              <label key={t.value} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm text-slate-700 transition-colors hover:bg-surface-2 lg:py-1.5">
+                <input
+                  type="checkbox" className="size-4 shrink-0 rounded border-slate-300 accent-brand-700"
+                  checked={selectedSubtypes.includes(t.value)} onChange={(e) => toggleSubtype(t.value, e.target.checked)}
+                />
+                <span className="min-w-0 flex-1">{t.label}</span>
+                {t.count != null && <span className="text-xs tabular-nums text-slate-500">{formatCount(t.count)}</span>}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       <Select label="City" value={values.city ?? ''} onChange={set('city')} options={cityOptions} />
       <Select
         label="Reserve price" value={budget === '-' ? '' : budget} options={budgetOptions}
