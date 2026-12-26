@@ -28,7 +28,7 @@ const SECTIONS = [
     points: [
       'Physical possession: the bank holds the property and can hand it over after the sale.',
       'Symbolic possession: the bank has legal possession but the property may still be occupied. Getting vacant possession can take extra time and legal steps.',
-      'AuctionHub shows the possession type when the listing records it. Confirm it with the bank.',
+      'Madras Auction shows the possession type when the listing records it. Confirm it with the bank.',
     ],
   },
   {
@@ -52,13 +52,13 @@ const SECTIONS = [
     points: [
       'Pay the EMD and the sale price only as the sale notice instructs, to the bank or its named e-auction service provider.',
       'Be wary of anyone offering to "fix" an auction or asking for payment on the bank\'s behalf.',
-      'AuctionHub never asks for bids, EMD or sale payments.',
+      'Madras Auction helps you find and compare listings; every bid and payment goes directly to the bank.',
     ],
   },
 ];
 
 export default function BuyersGuide() {
-  useDocumentTitle("Buyer's guide");
+  useDocumentTitle("Buyer's guide to bank auctions", 'What to check before you bid at a bank auction in Tamil Nadu: the sale notice, title, dues, possession, EMD and payment deadlines.');
   return (
     <>
       <PageHero
@@ -70,7 +70,7 @@ export default function BuyersGuide() {
       <div className="container-page section grid gap-10 lg:grid-cols-[220px_1fr]">
         <nav aria-label="On this page" className="hidden lg:block">
           <ul className="sticky top-24 space-y-1 text-sm">
-            {SECTIONS.map((s) => <li key={s.id}><a href={`#${s.id}`} className="block rounded-md px-3 py-1.5 text-slate-600 hover:bg-white hover:text-brand-900">{s.title}</a></li>)}
+            {SECTIONS.map((s) => <li key={s.id}><a href={`#${s.id}`} className="block rounded-md px-3 py-1.5 text-slate-600 hover:bg-surface hover:text-brand-950">{s.title}</a></li>)}
           </ul>
         </nav>
         <div className="space-y-6">

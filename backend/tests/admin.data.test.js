@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildAdminAuctionQuery, buildGroupReport, buildUserListQuery, statusCase, ADMIN_USER_COLUMNS } from '../src/admin/admin.queries.js';
 import { createAdminService, mergeGroups, fillMonths, toAdminUser } from '../src/admin/admin.service.js';
 import { auctionListSchema, userListSchema } from '../src/admin/admin.schemas.js';
-import { deriveStatus } from '../src/utils/auctionMapper.js';
+import { deriveStatus, CATEGORY_SLUGS, categoryName } from '../src/utils/auctionMapper.js';
 
 const NOW = '2026-12-25 12:00:00';
 const placeholders = (sql) => (sql.match(/\?/g) ?? []).length;
@@ -128,6 +128,7 @@ describe('service', () => {
     assert.equal(d.totals.banks, 2);
     assert.equal(d.totals.withoutBank, 3);
     assert.equal(d.totals.categories, 2);
+    assert.equal(d.totals.categoriesTotal, CATEGORY_SLUGS.length); // "2 of N": N follows the category list
     assert.deepEqual(d.statusDistribution.map((s) => s.label), ['Upcoming', 'Completed']);
     assert.deepEqual(seen.month, { from: '2026-01-01', to: '2027-02-28' });
     assert.equal(d.trend.months.length, 14);
@@ -169,12 +170,13 @@ describe('service', () => {
     assert.equal(byName.meta.totalPages, 2);
   });
 
-  test('categories: all 8 groups present, with raw property types', async () => {
+  test('categories: every category group present, with raw property types', async () => {
     const { service } = svc();
     const cats = await service.categories();
-    assert.equal(cats.length, 8);
-    assert.equal(cats[0].slug, 'land');
-    assert.deepEqual(cats[0].topPropertyTypes, [{ type: 'Plot', count: 4 }, { type: 'Vacant Land', count: 2 }]);
+    // Follows the public site's category list (utils/auctionMapper.js), however many groups it defines.
+    assert.deepEqual(cats.map((c) => c.slug).sort(), [...CATEGORY_SLUGS].sort());
+    const land = cats.find((c) => c.slug === 'land');
+    assert.deepEqual(land.topPropertyTypes, [{ type: 'Plot', count: 4 }, { type: 'Vacant Land', count: 2 }]);
   });
 
   test('auction details: unlisted rows visible to staff; unknown id → 404', async () => {
@@ -182,6 +184,8 @@ describe('service', () => {
     const a = await service.getAuction('7');
     assert.equal(a.listed, false);
     assert.equal(a.bankContactDetails, 'Branch office');
+    // category is { slug, name } from the shared category list, so the panel shows the current labels.
+    assert.equal(a.category.name, categoryName(a.category.slug));
     await assert.rejects(service.getAuction('8'), (e) => e.status === 404);
   });
 

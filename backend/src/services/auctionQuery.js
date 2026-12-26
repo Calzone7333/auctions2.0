@@ -2,7 +2,7 @@
  * Builds the WHERE / ORDER BY for auction listings from validated filters.
  * Pure (no DB access) so it can be unit-tested; all values go into `params`.
  */
-import { categorySql } from '../utils/auctionMapper.js';
+import { categorySlugsFor, categorySql } from '../utils/auctionMapper.js';
 
 export const escapeLike = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -53,7 +53,7 @@ export function buildListQuery(f, ctx) {
   }
   if (f.category) {
     const c = categorySql();
-    add(`${c.sql} = ?`, ...c.params, f.category);
+    add(`${c.sql} IN (?)`, ...c.params, categorySlugsFor(f.category));
   }
   if (f.city) {
     if (ctx.cityVariants?.length) add('TRIM(city_name) IN (?)', ctx.cityVariants);

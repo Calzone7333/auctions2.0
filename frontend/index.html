@@ -1,12 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#102a4c" />
-    <meta name="description" content="Bank property e-auctions: verified listings with reserve prices, EMD details and auction dates." />
-    <title>AuctionHub — Bank Property Auctions</title>
+    <title>Madras Auction – Bank Auction Properties in Chennai &amp; Tamil Nadu</title>
+    <meta name="description" content="Find bank auction properties in Chennai and across Tamil Nadu: residential, commercial and industrial property, land, vehicles, machinery and gold, with reserve price, EMD and auction dates." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/brand/icon.svg" />
+    <meta name="theme-color" content="#f6f5f1" />
+    <meta name="application-name" content="Madras Auction" />
+    <meta property="og:site_name" content="Madras Auction" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:title" content="Madras Auction – Bank Auction Properties in Chennai &amp; Tamil Nadu" />
+    <meta property="og:description" content="Bank auction properties, vehicles, machinery and gold across Tamil Nadu, with reserve price, EMD and auction dates." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // Apply a saved dark theme before first paint (public pages only; the admin panel has its own styling).
+      try {
+        if (localStorage.getItem('ma-theme') === 'dark' && !/^\/admin(\/|$)/.test(location.pathname)) {
+          document.documentElement.classList.add('theme-dark');
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -12,6 +12,7 @@ import { logoutIntent, useAdminSession, useDevPreview } from '../../context/Admi
 import { adminAuthService } from '../../services/adminService';
 import { AdminRoleBadge } from '../badges';
 import { DevPreviewBanner } from '../preview';
+import { SITE } from '@/config/site';
 
 const ICONS = { LayoutDashboard, Gavel, Images, Landmark, Shapes, Users, Crown, CreditCard, Newspaper, ChartColumn, Bell, ShieldCheck, UserRound, Settings };
 
@@ -116,7 +117,7 @@ export function AdminSidebar({ onClose }) {
       <div className="flex h-16 items-center justify-between gap-2 border-b border-white/10 px-5">
         <Link to={ADMIN_PATHS.dashboard} className="flex items-center gap-2 font-semibold">
           <span className="grid size-8 place-items-center rounded-lg bg-accent-400 text-brand-950"><Gavel className="size-4" /></span>
-          <span className="tracking-tight">AuctionHub <span className="text-accent-300">Admin</span></span>
+          <span className="tracking-tight">{SITE.name} <span className="text-accent-300">Admin</span></span>
         </Link>
         {onClose && (
           <button type="button" onClick={onClose} aria-label="Close navigation" className="rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white"><X className="size-5" /></button>
@@ -167,7 +168,7 @@ export function AdminHeader({ onMenu, drawerOpen, menuRef }) {
         className="-ml-1 rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden">
         <Menu className="size-5" />
       </button>
-      <p className="truncate text-sm font-semibold text-brand-950 lg:hidden">AuctionHub Admin</p>
+      <p className="truncate text-sm font-semibold text-brand-950 lg:hidden">{SITE.name} Admin</p>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <NavLink to={ADMIN_PATHS.notifications} aria-label="Notifications" title="Notifications"
           className={({ isActive }) => cn('rounded-lg p-2 text-slate-600 hover:bg-slate-100', isActive && 'bg-slate-100 text-brand-900')}>

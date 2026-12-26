@@ -9,6 +9,7 @@ import { fieldErrorsFrom, prerequisitesFrom } from '@/utils/apiErrors';
 import { adminAuthService } from '../services/adminService';
 import { ADMIN_PATHS, safeAdminNext } from '../config';
 import { logoutIntent } from '../context/AdminSessionContext';
+import { SITE } from '@/config/site';
 
 const NOTICES = {
   expired: { tone: 'warning', text: 'Your session ended. Please sign in again.' },
@@ -29,7 +30,7 @@ const validate = (v) => {
 
 /** Login failures, in words an administrator can act on. Never says whether an account exists. */
 function describeLoginError(err) {
-  if (err.network) return { tone: 'error', text: "Can't reach AuctionHub. Check your connection and try again." };
+  if (err.network) return { tone: 'error', text: `Can't reach ${SITE.name}. Check your connection and try again.` };
   if (err.status === 401) return { tone: 'error', text: 'Incorrect email or password.' };
   if (err.status === 429) return { tone: 'error', text: err.message || 'Too many sign-in attempts. Please wait a few minutes.' };
   if (err.code === 'ADMIN_DISABLED') return NOTICES.disabled;
@@ -101,7 +102,7 @@ export default function AdminLogin() {
   return (
     <Shell>
       <h1 className="text-2xl">Administrator sign in</h1>
-      <p className="mt-1 text-sm text-slate-500">For AuctionHub staff only. Separate from customer accounts; checked on every request.</p>
+      <p className="mt-1 text-sm text-slate-500">For {SITE.name} staff only. Separate from customer accounts; checked on every request.</p>
 
       {unavailable && (
         <FormAlert tone="warning" title="Admin sign-in isn't enabled yet" className="mt-6">
@@ -128,7 +129,7 @@ export default function AdminLogin() {
       <p className="mt-6 flex items-center gap-1.5 text-xs text-slate-500">
         <ShieldCheck className="size-3.5 text-success-600" />Administrator accounts are created by the site owner. There is no public sign-up.
       </p>
-      <p className="mt-2 text-xs text-slate-500"><Link to="/" className="font-medium text-brand-700 hover:text-brand-900">← Back to AuctionHub</Link></p>
+      <p className="mt-2 text-xs text-slate-500"><Link to="/" className="font-medium text-brand-700 hover:text-brand-900">← Back to {SITE.name}</Link></p>
     </Shell>
   );
 }
@@ -139,7 +140,7 @@ export function Shell({ children }) {
       <div className="relative hidden overflow-hidden bg-brand-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="flex items-center gap-2 font-semibold">
           <span className="grid size-9 place-items-center rounded-lg bg-accent-400 text-brand-950"><Gavel className="size-5" /></span>
-          <span className="text-lg tracking-tight">AuctionHub <span className="text-accent-300">Admin</span></span>
+          <span className="text-lg tracking-tight">{SITE.name} <span className="text-accent-300">Admin</span></span>
         </div>
         <div>
           <p className="text-3xl leading-tight font-semibold tracking-tight">Run the catalogue with confidence.</p>

@@ -298,6 +298,25 @@ describe('admin Add/Edit → MySQL → admin panel → public site (local test d
     } finally { await ro.end(); await adminRo.end(); }
   });
 
+  test('catalog and facets count exactly what the public listings return, including just-saved auctions', async () => {
+    const total = async (qs) => (await pub(`auctions?${qs}`)).body.meta.total;
+    const cat = (await pub('catalog')).body.data;
+    assert.equal(cat.totals.count, await total('status=all'), 'catalogue total = listed auctions');
+    for (const h of cat.hubs) assert.equal(h.count, await total(`status=all&category=${h.category}`), h.slug);
+    for (const qs of ['status=all', 'status=upcoming', 'status=all&category=property', 'status=all&q=TESTE2E', 'status=all&city=Chennai']) {
+      const fa = (await pub(`catalog/facets?${qs}`)).body.data;
+      assert.equal(fa.total, await total(qs), qs);
+      for (const c of fa.cities) assert.equal(c.count, await total(`${qs.replace(/&?city=[^&]*/, '')}&city=${encodeURIComponent(c.value)}`), `${qs} city ${c.value}`);
+    }
+    // A newly published auction shows up in the counts straight away (admin saves clear the cache).
+    const before = (await pub('catalog')).body.data.totals.count;
+    const res = await send('post', '/auctions', { ...AUCTION, title: 'TESTE2E Catalog count check', listed: true, imageUrl: undefined, noticeUrl: undefined });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal((await pub('catalog')).body.data.totals.count, before + 1);
+    assert.equal((await pub('pricing')).body.data.available, false, 'pricing switched off → no prices');
+    assert.equal((await pub('pricing')).body.data.reason, 'not_approved');
+  });
+
   test('Delete stays impossible: API 405 for every content table, rows still present', async () => {
     for (const p of [`/auctions/${auctionId}`, `/auctions/${auctionId}/images`, `/auctions/${auctionId}/notices`, `/blogs/${blogId}`]) {
       assert.equal((await send('delete', p)).status, 405, p);

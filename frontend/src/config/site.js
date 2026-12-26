@@ -3,12 +3,16 @@
  *   VITE_SUPPORT_EMAIL, VITE_SUPPORT_PHONE, VITE_BUSINESS_ADDRESS
  * Nothing here is invented: when a value isn't set, the page simply doesn't show that contact channel.
  */
+import { ASSET_GROUPS, PROPERTY_CATEGORIES } from './taxonomy';
+
 const env = import.meta.env;
 const opt = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 export const SITE = {
-  name: 'AuctionHub',
-  tagline: 'Bank property e-auctions, made simple',
+  name: 'Madras Auction',
+  tagline: 'Bank auction properties, vehicles, machinery and gold across Tamil Nadu',
+  /** Public origin used for canonical URLs and Open Graph. Set VITE_SITE_URL if it differs. */
+  url: (opt(env.VITE_SITE_URL) ?? 'https://madrasauction.com').replace(/\/+$/, ''),
   email: opt(env.VITE_SUPPORT_EMAIL),
   phone: opt(env.VITE_SUPPORT_PHONE),
   address: opt(env.VITE_BUSINESS_ADDRESS),
@@ -20,16 +24,25 @@ export const PATHS = {
   upcoming: '/auctions/upcoming',
   results: '/auctions/past',
   legacyResults: '/auctions/results',
+  /** Old URL of the vehicles page; redirects to the Machinery & Vehicles hub. */
   vehicles: '/auctions/vehicles',
+  /** Property detail page (all asset types). Also used by the admin panel. */
+  property: (id = ':id') => `/properties/${id}`,
+  propertyHub: '/property',
+  propertyCategory: (slug = ':category') => `/property/${slug}`,
+  machineryVehicles: '/machinery-vehicles',
+  assetGroup: (slug = ':group') => `/machinery-vehicles/${slug}`,
+  gold: '/gold',
+  pricing: '/pricing',
   categories: '/categories',
   banks: '/banks',
   locations: '/locations',
-  property: (id = ':id') => `/properties/${id}`,
   howItWorks: '/how-it-works',
   guide: '/buyers-guide',
   faq: '/faq',
   about: '/about',
   contact: '/contact',
+  /** Old URL of the plans page; redirects to Pricing. */
   membership: '/membership',
   login: '/login',
   register: '/register',
@@ -44,56 +57,53 @@ export const PATHS = {
   settings: '/dashboard/settings',
 };
 
-/** Header navigation. Items with `children` render as dropdowns (desktop) and expandable groups (mobile). */
+/**
+ * Header navigation, built from the category configuration (config/taxonomy.js).
+ * Items with `links` render as compact dropdowns on desktop and expandable groups on mobile.
+ */
 export const NAV = [
   { label: 'Home', to: PATHS.home, end: true },
+  // Dropdowns list category names only; finer filters (city, bank, status, vehicle type…) live on the listing pages.
   {
-    label: 'Auctions',
-    children: [
-      { label: 'All auctions', to: PATHS.auctions, description: 'Search every listing', end: true },
-      { label: 'Upcoming auctions', to: PATHS.upcoming, description: 'Auction dates still ahead' },
-      { label: 'Past auctions', to: PATHS.results, description: 'Listings whose date has passed' },
-      { label: 'Vehicles & machinery', to: PATHS.vehicles, description: 'Cars, plant and equipment' },
-    ],
+    label: 'Property',
+    to: PATHS.propertyHub,
+    links: PROPERTY_CATEGORIES.map((c) => ({ label: c.name, to: PATHS.propertyCategory(c.slug), icon: c.icon })),
   },
   {
-    label: 'Browse',
-    children: [
-      { label: 'Property categories', to: PATHS.categories, description: 'Flats, houses, land, commercial…' },
-      { label: 'Banks', to: PATHS.banks, description: 'Listings by bank' },
-      { label: 'Locations', to: PATHS.locations, description: 'Listings by city' },
-    ],
+    label: 'Machinery & Vehicles',
+    to: PATHS.machineryVehicles,
+    links: ASSET_GROUPS.map((g) => ({ label: g.name, to: PATHS.assetGroup(g.slug), icon: g.icon })),
   },
+  { label: 'Gold', to: PATHS.gold },
+  // `highlight`: rendered as a subtle gold pill in the header (pricing is a key destination).
+  { label: 'Pricing', to: PATHS.pricing, highlight: true },
+];
+
+/** Secondary links (header utility row and mobile menu). */
+export const UTILITY_LINKS = [
   { label: 'How it works', to: PATHS.howItWorks },
+  { label: "Buyer's guide", to: PATHS.guide },
   { label: 'FAQ', to: PATHS.faq },
-  {
-    label: 'Learn',
-    children: [
-      { label: "Buyer's guide", to: PATHS.guide, description: 'Checks before you bid' },
-      { label: 'Membership plans', to: PATHS.membership, description: 'Free and premium access' },
-    ],
-  },
   { label: 'About', to: PATHS.about },
   { label: 'Contact', to: PATHS.contact },
 ];
 
 export const FOOTER_LINKS = [
   {
-    title: 'Auctions',
+    title: 'Property',
     links: [
+      ...PROPERTY_CATEGORIES.filter((c) => c.slug !== 'other').map((c) => ({ label: c.name, to: PATHS.propertyCategory(c.slug) })),
       { label: 'All auctions', to: PATHS.auctions },
-      { label: 'Upcoming auctions', to: PATHS.upcoming },
-      { label: 'Past auctions', to: PATHS.results },
-      { label: 'Vehicles & machinery', to: PATHS.vehicles },
     ],
   },
   {
-    title: 'Browse',
+    title: 'Assets',
     links: [
-      { label: 'Property categories', to: PATHS.categories },
-      { label: 'Banks', to: PATHS.banks },
-      { label: 'Locations', to: PATHS.locations },
-      { label: 'Membership plans', to: PATHS.membership },
+      { label: 'Vehicles', to: PATHS.assetGroup('vehicles') },
+      { label: 'Machinery', to: PATHS.assetGroup('machinery') },
+      { label: 'Gold auctions', to: PATHS.gold },
+      { label: 'Upcoming auctions', to: PATHS.upcoming },
+      { label: 'Past auctions', to: PATHS.results },
     ],
   },
   {
@@ -102,17 +112,18 @@ export const FOOTER_LINKS = [
       { label: 'How it works', to: PATHS.howItWorks },
       { label: "Buyer's guide", to: PATHS.guide },
       { label: 'FAQ', to: PATHS.faq },
-      { label: 'About us', to: PATHS.about },
+      { label: 'Pricing', to: PATHS.pricing },
       { label: 'Contact us', to: PATHS.contact },
     ],
   },
   {
-    title: 'Account',
+    title: 'Company',
     links: [
+      { label: 'About us', to: PATHS.about },
+      { label: 'Banks', to: PATHS.banks },
+      { label: 'Locations', to: PATHS.locations },
       { label: 'Log in', to: PATHS.login },
       { label: 'Register', to: PATHS.register },
-      { label: 'My dashboard', to: PATHS.dashboard },
-      { label: 'Saved properties', to: PATHS.saved },
     ],
   },
 ];

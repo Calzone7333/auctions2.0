@@ -57,6 +57,10 @@ describe('route protection', () => {
     expect(screen.getByRole('navigation', { name: 'Admin' })).toBeTruthy();
     expect(screen.getByText('5,667 auctions have no bank recorded')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'How it works' })).toBeNull();
+    expect(screen.getByText('8 of 10')).toBeTruthy(); // categories in use of the server's total, not a fixed number
+    const { SITE } = await import('@/config/site');
+    expect(screen.getAllByText(SITE.name, { exact: false }).length).toBeGreaterThan(0); // brand from SITE.name
+    expect(screen.queryByText(/AuctionHub/)).toBeNull();
   });
 
   test('admin panel not approved (503 ADMIN_UNAVAILABLE) → explains, shows no data', async () => {
@@ -355,6 +359,7 @@ describe('auction management', () => {
     at('/admin/auctions/101');
     expect(await screen.findByRole('heading', { name: 'Flat in Tambaram' })).toBeTruthy();
     expect(screen.getByText('Unlisted')).toBeTruthy();
+    expect(screen.getByText('Apartments & Flats')).toBeTruthy(); // category arrives as { slug, name }, like the real API
     expect(screen.getByRole('link', { name: /Notice PDF 1/ }).getAttribute('rel')).toBe('noopener noreferrer');
     expect(screen.getByRole('link', { name: 'Edit' }).getAttribute('href')).toBe('/admin/auctions/101/edit');
     expect(screen.getByRole('button', { name: 'Publish' }).disabled).toBe(true);
@@ -363,6 +368,13 @@ describe('auction management', () => {
     // The stored image/notice rows are listed; adding is off with the switch off.
     expect(await screen.findByText('/uploads/a.jpg')).toBeTruthy();
     for (const b of screen.getAllByRole('button', { name: 'Add link' })) expect(b.disabled).toBe(true);
+  });
+
+  test('CSV category column is the category name, never an object', async () => {
+    const { AUCTION_CSV } = await import('@/admin/pages/Auctions');
+    const col = AUCTION_CSV.find((c) => c.header === 'Category');
+    expect(col.value(auctionRow())).toBe('Apartments & Flats');
+    expect(toCsv(AUCTION_CSV, [auctionRow()])).not.toContain('[object Object]');
   });
 
   test('CSV export uses the API rows and confirms with a toast', async () => {

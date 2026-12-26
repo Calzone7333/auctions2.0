@@ -1,11 +1,17 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
-/* ---- Design tokens ---------------------------------------------------- */
+/* Dark theme is a class on <html> (set by ThemeProvider), never applied to /admin. */
+@custom-variant dark (&:where(.theme-dark, .theme-dark *));
+
+/* ---- Design tokens ----------------------------------------------------------
+ * Light-first. Names are shared with the admin panel (brand-*, accent-*): keep them.
+ * Semantic tokens (canvas, surface, line, ink) switch with the theme; use them for new UI.
+ * --------------------------------------------------------------------------- */
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
-  /* Brand navy: trust, banking */
+  /* Brand navy: trust, institutions */
   --color-brand-50: #eef3fa;
   --color-brand-100: #d6e2f2;
   --color-brand-200: #adc4e4;
@@ -18,7 +24,7 @@
   --color-brand-900: #102a4c;
   --color-brand-950: #0a1a31;
 
-  /* Accent gold: calls to action, highlights */
+  /* Temple gold: the gopuram mark, highlights, primary calls to action */
   --color-accent-50: #fdf8eb;
   --color-accent-100: #f9ecc7;
   --color-accent-200: #f3d78b;
@@ -36,26 +42,123 @@
   --color-danger-50: #fef2f2;
   --color-danger-600: #dc2626;
 
-  --radius-card: 0.875rem;
-  --shadow-card: 0 1px 2px rgb(16 42 76 / 0.06), 0 4px 16px rgb(16 42 76 / 0.06);
-  --shadow-card-hover: 0 2px 4px rgb(16 42 76 / 0.08), 0 12px 32px rgb(16 42 76 / 0.12);
+  /* Semantic surfaces (light values; dark values below) */
+  --color-canvas: #f6f5f1;      /* page background: soft warm neutral */
+  --color-surface: #ffffff;     /* cards, header, panels */
+  --color-surface-2: #f0eee8;   /* subtle fills, alternating sections */
+  --color-line: #e5e2da;        /* hairline borders */
+  --color-ink: #0f2342;         /* deep bands (footer, CTA) – stays dark in both themes */
+
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgb(15 35 66 / 0.05), 0 6px 20px -6px rgb(15 35 66 / 0.08);
+  --shadow-card-hover: 0 2px 6px rgb(15 35 66 / 0.07), 0 18px 40px -12px rgb(15 35 66 / 0.18);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-fade-up: fade-up 0.6s var(--ease-out-soft) both;
+  --animate-fade-in: fade-in 0.4s ease-out both;
+  --animate-pop-in: pop-in 0.18s var(--ease-out-soft) both;
+
+  @keyframes fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+}
+
+/* ---- Dark theme: comfortable slate, not pure black ---------------------------
+ * The neutral scale is inverted so existing utilities (text-slate-*, border-slate-*) follow the theme.
+ */
+html.theme-dark {
+  color-scheme: dark;
+  --color-canvas: #0f151e;
+  --color-surface: #161e2a;
+  --color-surface-2: #1b2532;
+  --color-line: #273244;
+  --color-ink: #0b1220;
+
+  --color-slate-50: #121924;
+  --color-slate-100: #1b2431;
+  --color-slate-200: #273244;
+  --color-slate-300: #354257;
+  --color-slate-400: #6f7d92;
+  --color-slate-500: #95a1b3;
+  --color-slate-600: #aab4c3;
+  --color-slate-700: #c6cdd8;
+  --color-slate-800: #dce1e8;
+  --color-slate-900: #eef1f5;
+
+  --color-brand-50: #18243a;
+  --color-brand-100: #1e2d48;
+  --color-brand-200: #2b3f62;
+  --color-brand-600: #9db8e6;
+  --color-brand-700: #b4c9ee;
+  --color-brand-950: #eaf0f8;   /* headings and strong text */
+
+  --color-accent-50: #261f12;
+  --color-accent-100: #352916;
+  --color-accent-200: #574019;
+  --color-accent-600: #e8b452;
+  --color-accent-700: #f1c873;
+
+  --color-success-50: #10291c;
+  --color-success-600: #5fd38d;
+  --color-warning-50: #2b2111;
+  --color-warning-600: #f3bf4f;
+  --color-danger-50: #2e1616;
+  --color-danger-600: #f17272;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.35);
+  --shadow-card-hover: 0 2px 6px rgb(0 0 0 / 0.35), 0 20px 44px -12px rgb(0 0 0 / 0.5);
 }
 
 @layer base {
   html { scroll-behavior: smooth; }
   body {
-    @apply bg-slate-50 text-slate-800 antialiased;
+    @apply bg-canvas text-slate-800 antialiased;
+    font-feature-settings: "cv11", "ss01";
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
-  h1, h2, h3, h4 { @apply text-brand-950 font-semibold tracking-tight; }
+  h1, h2, h3, h4 { @apply text-brand-950 font-semibold tracking-tight; text-wrap: balance; }
+  p { text-wrap: pretty; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-accent-400; }
+  ::selection { @apply bg-accent-200 text-brand-950; }
 }
 
 @layer components {
+  /*
+   * Spacing system (one scale for the whole public site):
+   *   .section        – a page band: 40 / 56 / 64 px top and bottom.
+   *   .page-hero + …  – content straight after an inner-page header starts closer (32 / 40 px):
+   *                     the header already separates it, so a full section gap would look empty.
+   *   Inside sections: heading → content 32 px (SectionHeading mb-8), card grids gap 16–20 px.
+   */
   .container-page { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
-  .section { @apply py-12 sm:py-16 lg:py-20; }
+  .section { @apply py-10 sm:py-14 lg:py-16; }
+  .page-hero + .section, .page-hero + * > .section:first-child { @apply pt-8 sm:pt-10; }
+  .eyebrow { @apply text-xs font-semibold tracking-[0.16em] text-accent-600 uppercase; }
+
+  /* Scroll reveal (components/ui/Reveal.jsx). Content is visible without JS and with reduced motion. */
+  .js-reveal [data-reveal] { opacity: 0; transform: translateY(16px); }
+  .js-reveal [data-reveal][data-visible] {
+    opacity: 1; transform: none;
+    transition: opacity 0.7s var(--ease-out-soft), transform 0.7s var(--ease-out-soft);
+    transition-delay: calc(var(--stagger, 0) * 70ms);
+  }
+
+  /* Route change: a short fade, never long enough to delay reading. */
+  .page-enter { animation: fade-in 0.35s ease-out both; }
+
+  /* Images fade in once decoded (PropertyImage, PageImage). */
+  .img-reveal { opacity: 0; transition: opacity 0.5s ease-out, transform 0.6s var(--ease-out-soft); }
+  .img-reveal[data-loaded] { opacity: 1; }
+
+  /* Subtle lift for interactive cards */
+  .lift { transition: transform 0.25s var(--ease-out-soft), box-shadow 0.25s var(--ease-out-soft), border-color 0.2s; }
+  .lift:hover { transform: translateY(-3px); box-shadow: var(--shadow-card-hover); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .js-reveal [data-reveal] { opacity: 1; transform: none; }
+  .lift:hover { transform: none; }
 }

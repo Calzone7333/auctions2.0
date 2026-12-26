@@ -11,7 +11,6 @@ const Home = lazy(() => import('@/pages/Home'));
 const Auctions = lazy(() => import('@/pages/Auctions'));
 const UpcomingAuctions = lazy(() => import('@/pages/UpcomingAuctions'));
 const AuctionResults = lazy(() => import('@/pages/AuctionResults'));
-const Vehicles = lazy(() => import('@/pages/Vehicles'));
 const PropertyDetails = lazy(() => import('@/pages/PropertyDetails'));
 const Categories = lazy(() => import('@/pages/Categories'));
 const Banks = lazy(() => import('@/pages/Banks'));
@@ -21,7 +20,10 @@ const BuyersGuide = lazy(() => import('@/pages/BuyersGuide'));
 const Faq = lazy(() => import('@/pages/Faq'));
 const About = lazy(() => import('@/pages/About'));
 const Contact = lazy(() => import('@/pages/Contact'));
-const Membership = lazy(() => import('@/pages/Membership'));
+const PropertyHub = lazy(() => import('@/pages/PropertyHub'));
+const MachineryVehicles = lazy(() => import('@/pages/MachineryVehicles'));
+const Gold = lazy(() => import('@/pages/Gold'));
+const Pricing = lazy(() => import('@/pages/Pricing'));
 const Login = lazy(() => import('@/pages/Login'));
 const Register = lazy(() => import('@/pages/Register'));
 const ForgotPassword = lazy(() => import('@/pages/ForgotPassword'));
@@ -46,7 +48,14 @@ export default function AppRoutes() {
         <Route path="auctions/upcoming" element={<UpcomingAuctions />} />
         <Route path="auctions/past" element={<AuctionResults />} />
         <Route path="auctions/results" element={<Navigate to="/auctions/past" replace />} />
-        <Route path="auctions/vehicles" element={<Vehicles />} />
+        {/* Old vehicles page → Machinery & Vehicles hub */}
+        <Route path="auctions/vehicles" element={<Navigate to="/machinery-vehicles" replace />} />
+        <Route path="property" element={<PropertyHub />} />
+        <Route path="property/:category" element={<PropertyHub />} />
+        <Route path="machinery-vehicles" element={<MachineryVehicles />} />
+        <Route path="machinery-vehicles/:group" element={<MachineryVehicles />} />
+        <Route path="gold" element={<Gold />} />
+        <Route path="pricing" element={<Pricing />} />
         <Route path="properties/:id" element={<PropertyDetails />} />
         <Route path="categories" element={<Categories />} />
         <Route path="banks" element={<Banks />} />
@@ -56,7 +65,8 @@ export default function AppRoutes() {
         <Route path="faq" element={<Faq />} />
         <Route path="about" element={<About />} />
         <Route path="contact" element={<Contact />} />
-        <Route path="membership" element={<Membership />} />
+        {/* Old plans page → Pricing */}
+        <Route path="membership" element={<Navigate to="/pricing" replace />} />
 
         <Route element={<AuthLayout />}>
           <Route path="login" element={<Login />} />

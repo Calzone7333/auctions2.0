@@ -26,8 +26,9 @@ function readParams(sp) {
  * @param fixedStatus  'upcoming' | 'past' | undefined; when set, the status tabs are hidden
  * @param fixedFilters e.g. { category: 'vehicles' }: always applied, hidden from the filter panel
  * @param defaultStatus status used on /auctions when the URL doesn't name one
+ * @param toolbar       optional content above the results (e.g. category chips)
  */
-export default function AuctionBrowser({ fixedStatus, fixedFilters = {}, defaultStatus = 'upcoming', emptyText }) {
+export default function AuctionBrowser({ fixedStatus, fixedFilters = {}, defaultStatus = 'upcoming', emptyText, toolbar }) {
   const [sp, setSp] = useSearchParams();
   const values = { ...readParams(sp), ...fixedFilters };
   const status = fixedStatus ?? (STATUS_TABS.some((t) => t.value === values.status) ? values.status : defaultStatus);
@@ -84,9 +85,10 @@ export default function AuctionBrowser({ fixedStatus, fixedFilters = {}, default
         </Card>
       </aside>
 
-      <section ref={resultsTop} className="min-w-0 scroll-mt-24" aria-label="Auction results">
+      <section ref={resultsTop} className="min-w-0 scroll-mt-32" aria-label="Auction results">
+        {toolbar}
         {!fixedStatus && (
-          <div role="tablist" aria-label="Auction status" className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-card">
+          <div role="tablist" aria-label="Auction status" className="mb-5 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 shadow-card">
             {STATUS_TABS.map((t) => (
               <button
                 key={t.value}
@@ -94,7 +96,7 @@ export default function AuctionBrowser({ fixedStatus, fixedFilters = {}, default
                 role="tab"
                 aria-selected={status === t.value}
                 onClick={() => update({ status: t.value === defaultStatus ? '' : t.value })}
-                className={cn('shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition-colors', status === t.value ? 'bg-brand-900 text-white' : 'text-slate-600 hover:bg-slate-100')}
+                className={cn('shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200', status === t.value ? 'bg-brand-900 text-white shadow-sm dark:bg-brand-500' : 'text-slate-600 hover:bg-surface-2 hover:text-brand-950')}
               >
                 {t.label}
               </button>

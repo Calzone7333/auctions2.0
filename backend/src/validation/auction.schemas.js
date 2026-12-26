@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CATEGORY_SLUGS } from '../utils/auctionMapper.js';
+import { CATEGORY_GROUPS, CATEGORY_SLUGS } from '../utils/auctionMapper.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD').refine((s) => !Number.isNaN(Date.parse(s)), 'is not a valid date');
 const money = z.coerce.number({ error: 'must be a number' }).min(0, 'must be 0 or more').max(1e13, 'is too large');
@@ -14,7 +14,8 @@ export const listQuerySchema = z
     limit: z.coerce.number().int().min(1).max(50).default(12),
     q: z.string().trim().min(2, 'must be at least 2 characters').max(100).optional(),
     status: z.enum(STATUS_FILTERS).default('upcoming'),
-    category: z.enum(CATEGORY_SLUGS).optional(),
+    // A category slug, or a group of slugs such as 'residential' (CATEGORY_GROUPS).
+    category: z.enum([...CATEGORY_SLUGS, ...Object.keys(CATEGORY_GROUPS)]).optional(),
     city: shortText.optional(),
     bank: shortText.optional(),
     minPrice: money.optional(),

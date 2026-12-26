@@ -1,6 +1,11 @@
 import { useState } from 'react';
+
+/** Fade images in once decoded (also when already cached before React attached onLoad). */
+const markLoaded = (el) => { if (el?.complete && el.naturalWidth) el.setAttribute('data-loaded', ''); };
+const onLoad = (e) => e.currentTarget.setAttribute('data-loaded', '');
 import { fallbackImage, CARD_SIZES } from '@/data/images';
 import { cn } from '@/utils/format';
+import { GopuramPaths } from '@/components/brand/BrandMark';
 
 /**
  * A listing's photo. The database image comes first; when there is none, or it fails to load, a category
@@ -17,19 +22,23 @@ export default function PropertyImage({ src, alt, category, id, className, sizes
 
   const loading = eager ? 'eager' : 'lazy';
   if (current === 'real') {
-    return <img src={src} alt={alt ?? ''} className={className} loading={loading} decoding="async" onError={() => set('fallback')} />;
+    return <img ref={markLoaded} src={src} alt={alt ?? ''} className={cn('img-reveal', className)} loading={loading} decoding="async" onLoad={onLoad} onError={() => set('fallback')} />;
   }
-  if (current === 'fallback') {
-    const fb = fallbackImage(category, id);
+  const fb = current === 'fallback' ? fallbackImage(category, id) : null;
+  if (current === 'fallback' && fb) {
     return (
       <>
         <img src={fb.src} srcSet={fb.srcSet} sizes={sizes} width={fb.width} height={fb.height} alt={fb.alt}
-          className={className} loading={loading} decoding="async" onError={() => set('none')} data-representative="true" />
-        <span className={cn('pointer-events-none absolute bottom-2 left-2 rounded-md bg-brand-950/75 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm', badgeClassName)}>
+          className={cn('img-reveal', className)} ref={markLoaded} onLoad={onLoad} loading={loading} decoding="async" onError={() => set('none')} data-representative="true" />
+        <span className={cn('pointer-events-none absolute bottom-2 left-2 rounded-md bg-ink/75 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm', badgeClassName)}>
           Representative image
         </span>
       </>
     );
   }
-  return <div role="img" aria-label="No photo available for this listing" className={cn('bg-gradient-to-br from-brand-800 to-brand-950', className)} />;
+  return (
+    <div role="img" aria-label="No photo available for this listing" className={cn('grid place-items-center bg-gradient-to-br from-brand-800 to-brand-900', className)}>
+      <svg aria-hidden viewBox="0 0 48 48" className="h-2/5 fill-accent-400/40"><GopuramPaths /></svg>
+    </div>
+  );
 }

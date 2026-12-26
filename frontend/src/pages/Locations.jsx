@@ -3,7 +3,7 @@ import DirectoryPage from '@/components/content/DirectoryPage';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export default function Locations() {
-  useDocumentTitle('Locations');
+  useDocumentTitle('Bank auctions by location', 'Browse bank auction properties by city and town across Chennai and Tamil Nadu.');
   return (
     <DirectoryPage
       kind="cities" param="city" icon={MapPin}

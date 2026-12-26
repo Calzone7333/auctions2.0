@@ -2,7 +2,7 @@ import { forwardRef, useId } from 'react';
 import { cn } from '@/utils/format';
 
 export const fieldClass =
-  'block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none';
+  'block w-full rounded-lg border border-slate-300 bg-surface px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none';
 
 /** Error or hint line under a field; `id` is referenced by the field's aria-describedby. */
 export function FieldMessage({ id, error, hint }) {

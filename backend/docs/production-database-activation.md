@@ -115,6 +115,7 @@ Order: run each migration **before** creating the account granted on its table. 
 | `ADMIN_AUTH_APPROVED` | `true`: switch for admin sign-in | unset (off) |
 | `ADMIN_PANEL_APPROVED` | `true`: switch for the admin panel | unset (off) |
 | `ADMIN_WRITES_APPROVED` | `true`: switch for admin Add and Edit, **last of all** | unset (off) |
+| `PRICING_APPROVED` | stays `false` until the official subscription rates are confirmed and `backend/config/pricing.json` is approved ([dynamic-data-report.md §2](dynamic-data-report.md)) | unset (off) |
 
 Leave these unset: `ADMIN_USER_DIRECTORY_APPROVED`, `DETAILS_LOGIN_GATE`, `SHOW_BANK_CONTACT_DETAILS`, and the email settings. They are separate decisions.
 

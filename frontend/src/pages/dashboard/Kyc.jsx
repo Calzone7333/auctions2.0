@@ -22,8 +22,8 @@ export default function Kyc() {
     <div className="space-y-6">
       <div><h2 className="text-xl">Identity verification (KYC)</h2><p className="text-sm text-slate-500">What identity checks apply, and where they happen.</p></div>
       {loading ? <Skeleton className="h-24" /> : unavailable ? (
-        <FormAlert tone="warning" title="Identity verification isn't available on AuctionHub yet">
-          {error.message} You don't need to verify your identity with AuctionHub to browse or save properties.
+        <FormAlert tone="warning" title="Identity verification isn't available on Madras Auction yet">
+          {error.message} You don't need to verify your identity with Madras Auction to browse or save properties.
         </FormAlert>
       ) : error ? <ErrorState error={error} onRetry={reload} /> : (
         <FormAlert tone="info" title="Identity verification">The server reported no KYC requirement for your account.</FormAlert>
@@ -42,7 +42,7 @@ export default function Kyc() {
         <p className="mt-4 text-xs text-slate-500">The exact list is set by each bank. Always follow the sale notice.</p>
       </Card>
       <Callout tone="warning" title="Protect your documents">
-        <span className="flex gap-2"><ShieldAlert className="mt-0.5 size-4 shrink-0" />Upload identity documents only on the bank's official e-auction portal. AuctionHub will never ask you to email or message your PAN, Aadhaar or bank details.</span>
+        <span className="flex gap-2"><ShieldAlert className="mt-0.5 size-4 shrink-0" />Upload identity documents only on the bank's official e-auction portal. Madras Auction will never ask you to email or message your PAN, Aadhaar or bank details.</span>
       </Callout>
     </div>
   );

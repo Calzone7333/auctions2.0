@@ -58,7 +58,7 @@ export default function Overview() {
         <h2 className="mb-4 text-lg">Your account</h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {QUICK.map(({ to, icon: Icon, title, text }) => (
-            <Link key={to} to={to} className="flex items-center gap-3 rounded-card border border-slate-200/80 bg-white p-4 shadow-card hover:shadow-card-hover">
+            <Link key={to} to={to} className="flex items-center gap-3 rounded-card border border-line bg-surface p-4 shadow-card hover:shadow-card-hover">
               <span className="grid size-10 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon className="size-5" /></span>
               <span><span className="block font-medium text-brand-950">{title}</span><span className="text-sm text-slate-500">{text}</span></span>
             </Link>

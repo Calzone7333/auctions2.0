@@ -1,8 +1,6 @@
-import { useEffect } from 'react';
-import { SITE } from '@/config/site';
+import { useSeo } from './useSeo';
 
-export function useDocumentTitle(title) {
-  useEffect(() => {
-    document.title = title ? `${title} | ${SITE.name}` : `${SITE.name} — Bank Property Auctions`;
-  }, [title]);
+/** Title-only SEO for simple pages. Prefer useSeo() to also give the page its own description. */
+export function useDocumentTitle(title, description) {
+  useSeo({ title, description });
 }

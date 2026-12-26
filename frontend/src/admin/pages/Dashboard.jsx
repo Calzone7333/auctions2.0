@@ -9,6 +9,7 @@ import { AdminError, LoadingBlock, PageHeader, Panel, RecordLink, RefreshButton 
 import { ActivityList, BarList, ChartCard, ColumnChart, StatCard } from '../components/charts';
 import { DateRangeFilter } from '../components/data';
 import { AuctionStatusBadge, ListedBadge } from '../components/badges';
+import { SITE } from '@/config/site';
 
 const today = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10); // IST date
 const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -35,7 +36,7 @@ export default function Dashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        description="Live figures from the AuctionHub database. Headline numbers cover every auction row; charts follow the date filter."
+        description={`Live figures from the ${SITE.name} database. Headline numbers cover every auction row; charts follow the date filter.`}
         actions={<RefreshButton onClick={reload} loading={loading && Boolean(d)} />}
       />
 
@@ -60,7 +61,7 @@ export default function Dashboard() {
             <StatCard loading={loading} icon={CheckCircle2} tone="muted" label="Completed" value={formatCount(t?.completed)} hint="Auction date has passed" to={auctionsLink({ status: 'past' })} />
             <StatCard loading={loading} icon={CalendarX2} tone="accent" label="Date to be confirmed" value={formatCount(t?.dateTbc)} hint="No auction date recorded" to={auctionsLink({ status: 'tbc' })} />
             <StatCard loading={loading} icon={Landmark} label="Banks" value={formatCount(t?.banks)} hint={t ? `${formatCount(t.withoutBank)} auctions have no bank recorded` : ' '} to={ADMIN_PATHS.banks} />
-            <StatCard loading={loading} icon={Shapes} label="Categories in use" value={t ? `${t.categories} of 8` : '—'} hint="Grouped from property types" to={ADMIN_PATHS.categories} />
+            <StatCard loading={loading} icon={Shapes} label="Categories in use" value={t ? (t.categoriesTotal ? `${t.categories} of ${t.categoriesTotal}` : formatCount(t.categories)) : '—'} hint="Grouped from property types" to={ADMIN_PATHS.categories} />
             <UsersCard loading={loading} users={d?.users} />
           </div>
 

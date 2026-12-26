@@ -24,12 +24,12 @@ export default function DashboardLayout() {
             {DASHBOARD_LINKS.map(({ to, label, icon, end }) => {
               const Icon = ICONS[icon];
               return (
-                <NavLink key={to} to={to} end={end} className={({ isActive }) => cn('flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium', isActive ? 'bg-brand-900 text-white' : 'text-slate-600 hover:bg-white')}>
+                <NavLink key={to} to={to} end={end} className={({ isActive }) => cn('flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium', isActive ? 'bg-brand-900 text-white' : 'text-slate-600 hover:bg-surface')}>
                   <Icon className="size-4" />{label}
                 </NavLink>
               );
             })}
-            <button type="button" onClick={logout} className="flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-white lg:mt-4 lg:border-t lg:border-slate-200 lg:pt-4">
+            <button type="button" onClick={logout} className="flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-surface lg:mt-4 lg:border-t lg:border-slate-200 lg:pt-4">
               <LogOut className="size-4" />Log out
             </button>
           </nav>

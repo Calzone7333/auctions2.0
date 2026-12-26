@@ -5,6 +5,7 @@ import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/utils/format';
 import { ADMIN_PATHS } from '../config';
+import { SITE } from '@/config/site';
 
 /** Page title, breadcrumbs (Admin › …) and actions on the right. Sets the browser tab title too. */
 export function PageHeader({ title, description, crumbs = [], actions }) {
@@ -54,9 +55,9 @@ export function AccessDenied({ onSignOut }) {
   useDocumentTitle('Access denied · Admin');
   return (
     <FullPageMessage icon={ShieldOff} title="Access denied">
-      <p>This account doesn&apos;t have administrator access. The admin panel is only for AuctionHub administrators.</p>
+      <p>This account doesn&apos;t have administrator access. The admin panel is only for {SITE.name} administrators.</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Button to="/" variant="outline">Go to AuctionHub</Button>
+        <Button to="/" variant="outline">Go to {SITE.name}</Button>
         {onSignOut && <Button onClick={onSignOut}>Sign in with another account</Button>}
       </div>
     </FullPageMessage>
@@ -92,7 +93,7 @@ export function AdminError({ error, onRetry }) {
   }
   if (error.status === 404) return <ErrorState error={error} title="Not found" description="This record doesn't exist, or its id is wrong." />;
   if (error.status === 503 && error.code === 'DATABASE_UNAVAILABLE') {
-    return <ErrorState error={error} onRetry={onRetry} title="Database unavailable" description="The AuctionHub database isn't responding. Try again shortly." />;
+    return <ErrorState error={error} onRetry={onRetry} title="Database unavailable" description={`The ${SITE.name} database isn't responding. Try again shortly.`} />;
   }
   return <ErrorState error={error} onRetry={onRetry} />;
 }

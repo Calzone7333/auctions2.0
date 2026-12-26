@@ -1,19 +1,4 @@
-import { Home, Building2, Store, Map, Trees, Factory, Truck, Package } from 'lucide-react';
-
-// Display metadata (icons) for the categories the API derives from `auctions.property_type`.
-// Slugs must match CATEGORY_RULES in backend/src/utils/auctionMapper.js. Counts come from /api/auctions/stats.
-export const CATEGORIES = [
-  { slug: 'houses', name: 'Houses & Villas', icon: Home },
-  { slug: 'apartments', name: 'Apartments & Flats', icon: Building2 },
-  { slug: 'commercial', name: 'Commercial Spaces', icon: Store },
-  { slug: 'land', name: 'Land & Plots', icon: Map },
-  { slug: 'agricultural', name: 'Agricultural Land', icon: Trees },
-  { slug: 'industrial', name: 'Industrial & Warehousing', icon: Factory },
-  { slug: 'vehicles', name: 'Vehicles & Machinery', icon: Truck },
-];
-/** Listings whose property type matches no category. Offered as a filter, not a homepage tile. */
-export const OTHER_CATEGORY = { slug: 'other', name: 'Other', icon: Package };
-export const ALL_CATEGORIES = [...CATEGORIES, OTHER_CATEGORY];
+// Listing filter options. Category groups live in config/taxonomy.js.
 
 /** Reserve-price bands. value = "min-max" in rupees (either side may be empty). */
 export const BUDGETS = [

@@ -3,7 +3,7 @@ import AuctionBrowser from '@/components/auction/AuctionBrowser';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export default function Auctions() {
-  useDocumentTitle('Auction listings');
+  useDocumentTitle('Bank auction listings in Tamil Nadu', 'Search all bank auction listings in Chennai and Tamil Nadu by category, city, bank, reserve price and date: property, vehicles, machinery and gold.');
   return (
     <>
       <PageHero

@@ -7,6 +7,7 @@ import { AdminError, BackLink, DetailList, LoadingBlock, PageHeader, Panel, useB
 import { PlanBadge, RoleBadge, UserStatusBadge } from '../components/badges';
 import PermissionGuard from '../components/PermissionGuard';
 import { DirectoryOff } from './Users';
+import { SITE } from '@/config/site';
 
 export default function UserDetails() {
   return (
@@ -44,10 +45,10 @@ function UserRecord() {
             { label: 'Last updated', value: u.updatedAt ? formatDateTime(u.updatedAt) : null },
           ]} />
         </Panel>
-        <Panel title="AuctionHub activity">
+        <Panel title={`${SITE.name} activity`}>
           <DetailList items={[
             { label: 'Saved auctions', value: formatCount(u.savedAuctions), wide: true },
-            { label: 'Active AuctionHub sign-ins', value: formatCount(u.activeSessions), wide: true },
+            { label: `Active ${SITE.name} sign-ins`, value: formatCount(u.activeSessions), wide: true },
           ]} />
           <p className="mt-4 text-xs text-slate-500">
             Read-only. Blocking, role changes and deletion aren&apos;t available: this account is shared with another application and those actions haven&apos;t been approved.

@@ -19,7 +19,7 @@ export function FeatureUnavailable({ title, feature, consequence, className }) {
 /** Turns an auth API error into { title, body, list? } for a FormAlert. */
 export function describeAuthError(err, { notDone } = {}) {
   const tail = notDone ? ` ${notDone}` : '';
-  if (err?.network) return { tone: 'error', title: "Can't reach the AuctionHub server", body: `Check your connection and try again.${tail}` };
+  if (err?.network) return { tone: 'error', title: "Can't reach the Madras Auction server", body: `Check your connection and try again.${tail}` };
   const prereq = (err?.details ?? []).filter((d) => d.field === 'prerequisite').map((d) => d.issue);
   switch (err?.status) {
     case 401: return { tone: 'error', title: err.code === 'INVALID_CREDENTIALS' ? 'Incorrect email or password' : 'Please sign in again', body: err.code === 'INVALID_CREDENTIALS' ? 'Check your details and try again.' : err.message };

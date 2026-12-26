@@ -14,7 +14,6 @@ import { MediaManager } from '../components/MediaManager';
 import { SaveDialogs, useSaveFlow } from '../components/forms';
 
 const DOC_ICONS = { image: ImageIcon, pdf: FileText, video: Video };
-const CATEGORY_NAMES = { apartments: 'Apartments & Flats', houses: 'Houses & Villas', land: 'Land & Plots', commercial: 'Commercial Spaces', industrial: 'Industrial & Warehousing', agricultural: 'Agricultural Land', vehicles: 'Vehicles & Machinery', other: 'Other' };
 
 export default function AuctionDetails() {
   const { id } = useParams();
@@ -60,7 +59,7 @@ export default function AuctionDetails() {
 
           <Panel title="Property">
             <DetailList items={[
-              { label: 'Category', value: CATEGORY_NAMES[a.category] ?? a.category },
+              { label: 'Category', value: a.category?.name ?? '—' },
               { label: 'Property type (as recorded)', value: a.propertyType },
               { label: 'Area', value: a.area },
               { label: 'Possession', value: a.possession ? a.possession[0].toUpperCase() + a.possession.slice(1) : null },

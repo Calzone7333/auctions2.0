@@ -8,10 +8,11 @@ import { useUrlState } from '../hooks/useUrlState';
 import { ADMIN_PATHS } from '../config';
 import { AdminError, LoadingBlock, PageHeader, Panel, RefreshButton } from '../components/feedback';
 import { FilterBar, FilterSelect, SearchInput } from '../components/data';
+import { SITE } from '@/config/site';
 
 const auctionsFor = (category, extra = {}) => `${ADMIN_PATHS.auctions}?${new URLSearchParams({ category, ...extra })}`;
 
-/** Filtering happens here: there are only 8 categories, and the API returns all of them in one call. */
+/** Filtering happens here: there are only a handful of categories, and the API returns all of them in one call. */
 export function filterCategories(list, { q, show }) {
   const needle = q.trim().toLowerCase();
   return list.filter((c) =>
@@ -28,7 +29,7 @@ export default function Categories() {
   return (
     <>
       <PageHeader title="Categories"
-        description="AuctionHub groups the free-text property types recorded on each auction into 8 categories. Each card shows how many auctions fall in it and which recorded types put them there."
+        description={`${SITE.name} groups the free-text property types recorded on each auction into categories. Each card shows how many auctions fall in it and which recorded types put them there.`}
         actions={<RefreshButton onClick={reload} loading={loading && Boolean(data)} />} />
       <FilterBar onReset={reset} active={(s.q ? 1 : 0) + (s.show !== 'all' ? 1 : 0)}>
         <SearchInput className="sm:col-span-2" label="Search categories" placeholder="Category or property type" value={s.q} onChange={(q) => update({ q })} />

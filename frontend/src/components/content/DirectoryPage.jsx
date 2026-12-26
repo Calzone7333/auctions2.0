@@ -58,7 +58,7 @@ export default function DirectoryPage({ kind, title, description, crumbs, icon: 
                 {shown.map((i) => (
                   <li key={i.value}>
                     <Link to={`/auctions?status=all&${param}=${encodeURIComponent(i.value)}`}
-                      className="group flex items-center gap-4 rounded-card border border-slate-200/80 bg-white p-4 shadow-card transition-shadow hover:shadow-card-hover">
+                      className="group flex items-center gap-4 rounded-card border border-line bg-surface p-4 shadow-card transition-shadow hover:shadow-card-hover">
                       <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon className="size-5" /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium text-brand-950" title={i.label}>{i.label}</span>

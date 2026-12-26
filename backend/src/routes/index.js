@@ -6,11 +6,14 @@ import { createMeRouter } from '../auth/me.routes.js';
 import { createContactRouter } from '../contact/contact.routes.js';
 import { createAdminRouter } from '../admin/admin.routes.js';
 import { createAdminAuthRouter } from '../adminAuth/adminAuth.routes.js';
+import { createCatalogRouter, createPricingRouter } from '../catalog/catalog.routes.js';
 
 const router = Router();
 
 router.use('/health', healthRoutes);
 router.use('/auctions', createAuctionRouter()); // public, read-only; GET /:id/full needs sign-in
+router.use('/catalog', createCatalogRouter()); // public, read-only: hubs, categories, listing facets (counts from auctions)
+router.use('/pricing', createPricingRouter()); // public, read-only: owner-approved plans from backend/config/pricing.json
 
 // Auth: registration answers 503 REGISTRATION_UNAVAILABLE and sign-in 503 AUTH_UNAVAILABLE until every
 // prerequisite in src/auth/prerequisites.js is met (approval, restricted DB user, migration, JWT secret).

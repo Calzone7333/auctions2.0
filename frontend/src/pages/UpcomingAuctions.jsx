@@ -3,7 +3,7 @@ import AuctionBrowser from '@/components/auction/AuctionBrowser';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export default function UpcomingAuctions() {
-  useDocumentTitle('Upcoming auctions');
+  useDocumentTitle('Upcoming bank auctions in Chennai & Tamil Nadu', 'Upcoming bank auctions in Chennai and Tamil Nadu, soonest first, with reserve price, EMD and auction dates in IST.');
   return (
     <>
       <PageHero

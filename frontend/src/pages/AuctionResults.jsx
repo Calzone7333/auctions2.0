@@ -8,7 +8,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
  * so this page lists auctions whose date has passed and says so; it never shows results.
  */
 export default function AuctionResults() {
-  useDocumentTitle('Past auctions');
+  useDocumentTitle('Past bank auctions', 'Past bank auctions in Chennai and Tamil Nadu with reserve price, bank and auction date: a reference for property values and auction activity.');
   return (
     <>
       <PageHero
@@ -16,7 +16,7 @@ export default function AuctionResults() {
         description="Auctions whose date has passed, most recent first."
         crumbs={[{ label: 'Past auctions' }]}
       >
-        <p className="mt-4 inline-flex max-w-2xl items-start gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm text-white/85">
+        <p className="mt-4 inline-flex max-w-2xl items-start gap-2 rounded-xl bg-accent-50 px-4 py-3 text-sm text-slate-700 ring-1 ring-accent-200">
           <Info className="mt-0.5 size-4 shrink-0" />
           Outcomes such as winning bids or sale status aren't published here. Contact the bank listed on each auction for its result.
         </p>

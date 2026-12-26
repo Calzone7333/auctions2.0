@@ -7,22 +7,22 @@ import { Callout, CtaBand, LinkCard, StepList } from '@/components/content/Conte
 import { GavelBankIllustration } from '@/components/content/Illustrations';
 
 const STEPS = [
-  { icon: Search, title: 'Find a property on AuctionHub', body: 'Search by city, bank, property type, reserve price or auction date. Each listing shows the reserve price, EMD, auction date (IST) and the bank running the sale.' },
-  { icon: FileText, title: "Read the bank's sale notice", body: "The sale notice is the official document. It sets out the reserve price, EMD, bid increment, inspection date, the e-auction website and the terms. Where AuctionHub has the notice, it's linked on the property page; if anything differs, the notice is what counts." },
+  { icon: Search, title: 'Find a property on Madras Auction', body: 'Search by city, bank, property type, reserve price or auction date. Each listing shows the reserve price, EMD, auction date (IST) and the bank running the sale.' },
+  { icon: FileText, title: "Read the bank's sale notice", body: "The sale notice is the official document. It sets out the reserve price, EMD, bid increment, inspection date, the e-auction website and the terms. Where Madras Auction has the notice, it's linked on the property page; if anything differs, the notice is what counts." },
   { icon: Eye, title: 'Inspect the property and check the title', body: 'Visit on the inspection date given in the notice. Check the title documents, the possession status, and any dues such as property tax, maintenance or utility arrears. Properties are usually sold "as is where is".' },
-  { icon: Wallet, title: "Register and pay the EMD on the bank's portal", body: "Register on the e-auction website named in the notice, upload your KYC documents and pay the earnest money deposit (EMD) before the deadline. Many portals also need a digital signature certificate. You don't pay any EMD through AuctionHub." },
+  { icon: Wallet, title: "Register and pay the EMD on the bank's portal", body: "Register on the e-auction website named in the notice, upload your KYC documents and pay the earnest money deposit (EMD) before the deadline. Many portals also need a digital signature certificate. You don't pay any EMD through Madras Auction." },
   { icon: Gavel, title: "Bid on the bank's e-auction website", body: 'At the scheduled time, bid online at or above the reserve price, in multiples of the bid increment. The highest valid bid when the auction closes usually wins, subject to confirmation by the bank.' },
   { icon: BadgeIndianRupee, title: 'Pay the balance', body: 'The winning bidder pays the balance in the stages and within the deadlines set in the notice. Missing a deadline can mean forfeiting the amount already paid. Unsuccessful bidders get their EMD back from the bank.' },
   { icon: ScrollText, title: 'Receive the sale certificate', body: 'After full payment, the bank issues a sale certificate. You then register it and pay stamp duty and registration charges as required by the state.' },
 ];
 
 export default function HowItWorks() {
-  useDocumentTitle('How it works');
+  useDocumentTitle('How bank auctions work', 'How bank e-auctions work in India, step by step: finding a listing, checking the sale notice, paying the EMD, bidding and completing the sale.');
   return (
     <>
       <PageHero
         title="How bank property auctions work"
-        description="From finding a listing to receiving the sale certificate. AuctionHub helps you discover auctions; the bidding and every payment happen with the bank."
+        description="From finding a listing to receiving the sale certificate. Madras Auction helps you discover auctions; the bidding and every payment happen with the bank."
         crumbs={[{ label: 'How it works' }]}
         image="how-it-works"
       />
@@ -33,11 +33,11 @@ export default function HowItWorks() {
         </div>
         <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
           <GavelBankIllustration className="mx-auto w-full max-w-xs" />
-          <Callout tone="warning" title="AuctionHub doesn't run auctions">
-            We don't take bids, EMD or payments, and we aren't the seller. Each auction is conducted by the bank named in the listing, on the e-auction website given in its sale notice.
+          <Callout title="Who runs each auction">
+            Each auction is conducted by the bank or lender named in the listing, on the e-auction portal given in its sale notice. Madras Auction helps you find it and compare the details first.
           </Callout>
           <Callout title="Dates are in Indian Standard Time">
-            Auction dates and times on AuctionHub are shown in IST, as published by the bank. Where the notice gives no time, we show the date only.
+            Auction dates and times on Madras Auction are shown in IST, as published by the bank. Where the notice gives no time, we show the date only.
           </Callout>
         </aside>
       </div>

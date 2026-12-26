@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { ALL_CATEGORIES, BUDGETS } from '@/data/categories';
+import { BUDGETS } from '@/data/categories';
+import { FILTER_CATEGORIES, countFor } from '@/config/taxonomy';
 import { formatCount } from '@/utils/format';
 import { Button, Input, Select } from '@/components/ui';
 
@@ -14,10 +15,13 @@ export default function AuctionFilters({ values, options, onChange, onClear, act
   const [q, setQ] = useState(values.q ?? '');
   useEffect(() => setQ(values.q ?? ''), [values.q]);
 
-  const counts = Object.fromEntries((options?.categories ?? []).map((c) => [c.value, c.count]));
-  const categoryOptions = [{ value: '', label: 'All property types' }, ...ALL_CATEGORIES
-    .filter((c) => !options || counts[c.slug] > 0 || values.category === c.slug)
-    .map((c) => ({ value: c.slug, label: withCount(c.name, counts[c.slug]) }))];
+  const cats = options?.categories ?? [];
+  const categoryOptions = [{ value: '', label: 'All categories' }, ...FILTER_CATEGORIES
+    .map((c) => ({ ...c, count: options ? countFor(c.value, cats).count : null }))
+    .filter((c) => !options || c.count > 0 || values.category === c.value)
+    .map((c) => ({ value: c.value, label: withCount(c.label, c.count) }))];
+  // Old links may still use a fine-grained slug (e.g. ?category=houses): keep it selectable.
+  if (values.category && !categoryOptions.some((o) => o.value === values.category)) categoryOptions.push({ value: values.category, label: values.category });
   const cityOptions = [{ value: '', label: options ? 'All cities' : 'Loading cities…' }, ...(options?.cities ?? []).map((c) => ({ value: c.value, label: withCount(c.label, c.count) }))];
   if (values.city && !cityOptions.some((o) => o.value === values.city)) cityOptions.push({ value: values.city, label: values.city });
   const bankOptions = [{ value: '', label: options ? 'All banks' : 'Loading banks…' }, ...(options?.banks ?? []).map((b) => ({ value: b.value, label: withCount(b.label, b.count) }))];
@@ -48,7 +52,7 @@ export default function AuctionFilters({ values, options, onChange, onClear, act
           hint={q.trim().length === 1 ? 'Type at least 2 characters.' : 'Press Enter to search.'}
         />
       </form>
-      {!hide.includes('category') && <Select label="Property type" value={values.category ?? ''} onChange={set('category')} options={categoryOptions} />}
+      {!hide.includes('category') && <Select label="Category" value={values.category ?? ''} onChange={set('category')} options={categoryOptions} />}
       <Select label="City" value={values.city ?? ''} onChange={set('city')} options={cityOptions} />
       <Select
         label="Reserve price" value={budget === '-' ? '' : budget} options={budgetOptions}

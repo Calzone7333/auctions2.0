@@ -1,4 +1,4 @@
-// Site imagery from public/assets/images/manifest.json (AI-generated for AuctionHub, owned by the project).
+// Site imagery from public/assets/images/manifest.json (AI-generated for Madras Auction, owned by the project).
 // Fallback images are ONLY for listings without a usable database photo, and are always labelled "Representative image".
 
 const page = (name, alt) => ({
@@ -34,13 +34,17 @@ const FALLBACKS = {
   commercial: [fb('commercial', 'Representative image of a commercial building')],
   industrial: [fb('industrial', 'Representative image of an industrial warehouse')],
   vehicles: [fb('vehicles', 'Representative image of vehicles and machinery')],
+  machinery: [fb('vehicles', 'Representative image of vehicles and machinery')],
+  // No representative photo fits gold: the brand panel is shown instead (PropertyImage).
+  gold: [],
   agricultural: [fb('agricultural', 'Representative image of agricultural land')],
   other: [fb('generic', 'Representative image of a bank auction property')],
 };
 
-/** Deterministic representative image for a category: list[id % n], so neighbouring cards differ. */
+/** Deterministic representative image for a category: list[id % n], so neighbouring cards differ. null = none suits. */
 export function fallbackImage(categorySlug, id) {
   const list = FALLBACKS[categorySlug] ?? FALLBACKS.other;
+  if (!list.length) return null;
   const n = Math.abs(Number.parseInt(id, 10) || 0);
   return list[n % list.length];
 }

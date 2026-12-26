@@ -21,7 +21,7 @@ export default function Pagination({ page, totalPages, onChange, className }) {
   const go = (p) => () => onChange(Math.min(Math.max(p, 1), totalPages));
   return (
     <nav aria-label="Pagination" className={cn('flex flex-wrap items-center justify-center gap-1.5', className)}>
-      <button type="button" onClick={go(page - 1)} disabled={page <= 1} className={cn(btn, 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40')} aria-label="Previous page">
+      <button type="button" onClick={go(page - 1)} disabled={page <= 1} className={cn(btn, 'border-slate-300 bg-surface text-slate-700 hover:bg-slate-50 disabled:opacity-40')} aria-label="Previous page">
         <ChevronLeft className="size-4" /><span className="hidden sm:inline">Previous</span>
       </button>
       {pageList(page, totalPages).map((p) => (typeof p === 'string' ? (
@@ -33,12 +33,12 @@ export default function Pagination({ page, totalPages, onChange, className }) {
           onClick={go(p)}
           aria-current={p === page ? 'page' : undefined}
           aria-label={`Page ${p}`}
-          className={cn(btn, p === page ? 'border-brand-900 bg-brand-900 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50', Math.abs(p - page) > 1 && p !== 1 && p !== totalPages && 'hidden sm:inline-flex')}
+          className={cn(btn, p === page ? 'border-brand-900 bg-brand-900 text-white' : 'border-slate-300 bg-surface text-slate-700 hover:bg-slate-50', Math.abs(p - page) > 1 && p !== 1 && p !== totalPages && 'hidden sm:inline-flex')}
         >
           {p}
         </button>
       )))}
-      <button type="button" onClick={go(page + 1)} disabled={page >= totalPages} className={cn(btn, 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40')} aria-label="Next page">
+      <button type="button" onClick={go(page + 1)} disabled={page >= totalPages} className={cn(btn, 'border-slate-300 bg-surface text-slate-700 hover:bg-slate-50 disabled:opacity-40')} aria-label="Next page">
         <span className="hidden sm:inline">Next</span><ChevronRight className="size-4" />
       </button>
     </nav>

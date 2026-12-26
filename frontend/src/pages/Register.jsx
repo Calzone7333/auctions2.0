@@ -40,7 +40,7 @@ export const STATUS_RECHECK_MS = 60_000;
 export function describeRegisterError(err) {
   const fieldErrors = fieldErrorsFrom(err, REGISTER_FIELDS);
   if (err?.network) {
-    return { fieldErrors, alert: { title: "Can't reach the AuctionHub server", body: `Check your connection and try again. ${NOT_CREATED}` } };
+    return { fieldErrors, alert: { title: "Can't reach the Madras Auction server", body: `Check your connection and try again. ${NOT_CREATED}` } };
   }
   switch (err?.status) {
     case 400:

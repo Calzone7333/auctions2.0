@@ -11,6 +11,7 @@ import { DataTable, FilterBar, FilterSelect, SearchInput, TableFooter, nextSort 
 import { PlanBadge, RoleBadge, UserStatusBadge } from '../components/badges';
 import PermissionGuard from '../components/PermissionGuard';
 import { PreviewActionButton } from '../components/preview';
+import { SITE } from '@/config/site';
 
 const DEFAULTS = { page: '1', limit: '25', q: '', role: '', accountType: '', status: '', sort: 'createdAt', order: 'desc' };
 const FILTER_KEYS = ['q', 'role', 'accountType', 'status'];
@@ -34,7 +35,7 @@ const columns = [
 export const DirectoryOff = () => (
   <Unavailable icon={Lock} title="User directory not enabled">
     Listing other people&apos;s names and email addresses needs the owner&apos;s separate approval (ADMIN_USER_DIRECTORY_APPROVED) and a
-    read permission for the AuctionHub database account. Until then no user data is loaded. See backend/docs/admin-panel.md.
+    read permission for the site&apos;s database account. Until then no user data is loaded. See backend/docs/admin-panel.md.
   </Unavailable>
 );
 

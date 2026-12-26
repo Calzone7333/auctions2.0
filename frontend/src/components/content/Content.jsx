@@ -32,7 +32,7 @@ export function Accordion({ items, defaultOpen = -1 }) {
   const [open, setOpen] = useState(defaultOpen);
   const base = useId();
   return (
-    <div className="divide-y divide-slate-200 overflow-hidden rounded-card border border-slate-200 bg-white">
+    <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">
       {items.map((it, i) => {
         const isOpen = open === i;
         const btn = `${base}-b${i}`; const panel = `${base}-p${i}`;
@@ -40,13 +40,15 @@ export function Accordion({ items, defaultOpen = -1 }) {
           <div key={it.q}>
             <h3 className="text-base">
               <button id={btn} type="button" aria-expanded={isOpen} aria-controls={panel} onClick={() => setOpen(isOpen ? -1 : i)}
-                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-brand-950 hover:bg-slate-50 sm:text-base">
+                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-brand-950 transition-colors hover:bg-surface-2 sm:text-base">
                 {it.q}
-                <ChevronDown className={cn('size-5 shrink-0 text-slate-400 transition-transform', isOpen && 'rotate-180 text-accent-500')} />
+                <ChevronDown className={cn('size-5 shrink-0 text-slate-400 transition-transform duration-300', isOpen && 'rotate-180 text-accent-500')} />
               </button>
             </h3>
-            <div id={panel} role="region" aria-labelledby={btn} hidden={!isOpen} className="px-5 pb-5 text-sm leading-relaxed text-slate-600">
-              {it.a}
+            <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+              <div id={panel} role="region" aria-labelledby={btn} inert={!isOpen} aria-hidden={!isOpen} className="overflow-hidden">
+                <div className="px-5 pb-5 text-sm leading-relaxed text-slate-600">{it.a}</div>
+              </div>
             </div>
           </div>
         );
@@ -72,7 +74,7 @@ export function Callout({ tone = 'info', title, children, className }) {
 /** Icon + title + text tile. */
 export function Feature({ icon: Icon, title, children }) {
   return (
-    <div className="rounded-card border border-slate-200/80 bg-white p-6 shadow-card">
+    <div className="rounded-card border border-line bg-surface p-6 shadow-card lift">
       <span className="grid size-11 place-items-center rounded-xl bg-accent-50 text-accent-600"><Icon className="size-5" /></span>
       <h3 className="mt-4 text-base">{title}</h3>
       <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{children}</p>
@@ -82,7 +84,7 @@ export function Feature({ icon: Icon, title, children }) {
 
 export function LinkCard({ to, icon: Icon, title, description }) {
   return (
-    <Link to={to} className="group flex items-start gap-4 rounded-card border border-slate-200/80 bg-white p-5 shadow-card transition-shadow hover:shadow-card-hover">
+    <Link to={to} className="group flex items-start gap-4 rounded-card border border-line bg-surface p-5 shadow-card lift">
       {Icon && <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon className="size-5" /></span>}
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2 font-semibold text-brand-950">{title}<ArrowRight className="size-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-500" /></span>
@@ -95,7 +97,7 @@ export function LinkCard({ to, icon: Icon, title, description }) {
 /** Navy call-to-action band. */
 export function CtaBand({ title, description, children }) {
   return (
-    <section className="relative overflow-hidden rounded-card bg-brand-900 px-6 py-10 text-center text-white sm:px-12">
+    <section className="relative overflow-hidden rounded-card bg-ink px-6 py-12 text-center text-white sm:px-12">
       <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(224,165,38,0.2),transparent_60%)]" />
       <div className="relative">
         <h2 className="text-2xl text-white">{title}</h2>

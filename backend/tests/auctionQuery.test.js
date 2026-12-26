@@ -64,3 +64,10 @@ test('hasImage excludes placeholders and, without a media host, relative paths',
   assert.doesNotMatch(noHost.where, /uploads/);
   assert.equal(listQuerySchema.safeParse({ hasImage: 'yes' }).success, false);
 });
+
+test('category: a slug or a group becomes a parameterised IN list', () => {
+  assert.match(build({ category: 'land' }).sql, /END\) IN \('land'\)/);
+  assert.match(build({ category: 'residential' }).sql, /END\) IN \('apartments', 'houses'\)/);
+  assert.match(build({ category: 'machinery-vehicles' }).sql, /END\) IN \('vehicles', 'machinery'\)/);
+  assert.throws(() => build({ category: 'residential,land' }));
+});

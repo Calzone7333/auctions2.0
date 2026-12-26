@@ -1,6 +1,7 @@
 import {
   ArrowRight, Search, SlidersHorizontal, CalendarClock, FileText, Heart, Landmark, MapPin, Shapes, ShieldCheck, Eye, Scale, MessageSquare,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import PageHero from '@/components/layout/PageHero';
 import { PATHS } from '@/config/site';
 import { useAsync } from '@/hooks/useAsync';
@@ -17,7 +18,7 @@ const FEATURES = [
   { icon: CalendarClock, title: 'Dates in IST', text: 'Each auction is labelled upcoming, live or past from its date in Indian Standard Time.' },
   { icon: FileText, title: 'Notice details up front', text: 'Reserve price, EMD, bid increment, EMD deadline and inspection date, where the notice gives them.' },
   { icon: Heart, title: 'Save properties', text: 'Keep a shortlist in your dashboard once account features are switched on.' },
-  { icon: Eye, title: 'Nothing made up', text: "If a notice doesn't give a detail, we leave it blank or say so. We never fill gaps with guesses." },
+  { icon: Eye, title: 'Straight from the notice', text: "Every detail comes from the bank's auction notice, so what you compare is what the bank published." },
 ];
 
 const PROCESS = [
@@ -38,7 +39,7 @@ function LiveNumbers() {
     { icon: MapPin, label: 'Cities', value: s?.cities },
   ];
   return (
-    <section aria-label="AuctionHub in numbers" className="rounded-card border border-slate-200/80 bg-white p-6 shadow-card">
+    <section aria-label="Madras Auction in numbers" className="rounded-card border border-line bg-surface p-6 shadow-card">
       <dl className="grid grid-cols-2 gap-6 lg:grid-cols-4">
         {items.map(({ icon: Icon, label, value }) => (
           <div key={label} className="flex items-center gap-3">
@@ -56,10 +57,10 @@ function LiveNumbers() {
 }
 
 export default function About() {
-  useDocumentTitle('About us');
+  useDocumentTitle('About Madras Auction – bank auction listings in Tamil Nadu', 'Madras Auction brings bank auction listings for property, vehicles, machinery and gold across Chennai and Tamil Nadu into one searchable platform, straight from banks\' auction notices.');
   return (
     <>
-      <PageHero title="About AuctionHub" description="A simpler way to find properties and assets that banks are selling by auction." crumbs={[{ label: 'About us' }]} image="about" />
+      <PageHero title="About Madras Auction" description="A simpler way to find properties and assets that banks are selling by auction." crumbs={[{ label: 'About us' }]} image="about" />
 
       <section className="container-page section grid items-center gap-12 lg:grid-cols-2">
         <div>
@@ -71,7 +72,7 @@ export default function About() {
               across newspapers, bank websites and e-auction portals, in different formats, and hard to compare.
             </p>
             <p>
-              AuctionHub brings those listings together. You can search and compare them by city, bank, property type, reserve price and auction date, then go to the bank's
+              Madras Auction brings those listings together. You can search and compare them by city, bank, property type, reserve price and auction date, then go to the bank's
               notice and e-auction website to take part.
             </p>
           </div>
@@ -82,21 +83,21 @@ export default function About() {
       <div className="container-page"><LiveNumbers /></div>
 
       <section className="container-page section grid gap-8 md:grid-cols-2">
-        <div className="rounded-card bg-brand-900 p-8 text-white">
+        <div className="rounded-card bg-ink p-8 text-white">
           <p className="text-xs font-semibold tracking-widest text-accent-300 uppercase">Our purpose</p>
           <h2 className="mt-2 text-2xl text-white">Make bank auctions easier to find and understand</h2>
           <p className="mt-3 leading-relaxed text-white/80">Buyers should be able to see what's on offer, when and at what reserve price, without hunting through dozens of sources.</p>
         </div>
         <div className="rounded-card border border-accent-200 bg-accent-50 p-8">
           <p className="text-xs font-semibold tracking-widest text-accent-700 uppercase">Our mission</p>
-          <h2 className="mt-2 text-2xl">Clear, accurate listings, and honest gaps</h2>
-          <p className="mt-3 leading-relaxed text-slate-700">We show what the bank's records say and point you to the official notice. Where information is missing, we say so instead of guessing.</p>
+          <h2 className="mt-2 text-2xl">Clear, accurate bank auction listings</h2>
+          <p className="mt-3 leading-relaxed text-slate-700">We present each listing exactly as the bank's records describe it, with a direct route to the official sale notice, so every decision starts from the source.</p>
         </div>
       </section>
 
-      <section className="bg-white">
+      <section className="bg-surface">
         <div className="container-page section">
-          <SectionHeading eyebrow="Platform features" title="How AuctionHub helps you discover properties" align="center" />
+          <SectionHeading eyebrow="Platform features" title="How Madras Auction helps you discover properties" align="center" />
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((f) => <Feature key={f.title} icon={f.icon} title={f.title}>{f.text}</Feature>)}
           </div>
@@ -105,11 +106,11 @@ export default function About() {
 
       <section className="container-page section grid gap-12 lg:grid-cols-2">
         <div>
-          <SectionHeading eyebrow="For buyers" title="How to use AuctionHub" description="From the first search to the bank's auction." />
+          <SectionHeading eyebrow="For buyers" title="How to use Madras Auction" description="From the first search to the bank's auction." />
           <StepList items={PROCESS} />
         </div>
         <div className="space-y-6">
-          <h2 className="text-2xl">Why use AuctionHub</h2>
+          <h2 className="text-2xl">Why use Madras Auction</h2>
           <ul className="space-y-4">
             {[
               ['Save time', 'Compare listings from many banks with the same filters, instead of reading notices one by one.'],
@@ -120,9 +121,9 @@ export default function About() {
               <li key={t} className="flex gap-3"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-accent-500" /><div><p className="font-semibold text-brand-950">{t}</p><p className="text-sm text-slate-600">{d}</p></div></li>
             ))}
           </ul>
-          <Callout tone="warning" title="What AuctionHub is not">
-            <p>Auctions are conducted by the respective banks. AuctionHub isn't the seller or the auctioneer, and doesn't take bids, EMD or payments.</p>
-            <p className="mt-2">We don't guarantee property ownership, legal title, possession, the accuracy of the bank's notice, or the outcome of any bid. Always verify details with the bank and take professional advice before bidding.</p>
+          <Callout title="How bidding works">
+            <p>Each auction is conducted by the bank or lender named in the listing, on the e-auction portal given in its sale notice. Registration, EMD and bids all go directly to the bank.</p>
+            <p className="mt-2">Before bidding, verify the title, possession and dues with the bank and take professional advice. Our <Link to={PATHS.guide} className="font-medium text-brand-600 hover:underline">Buyer&apos;s guide</Link> lists the key checks.</p>
           </Callout>
         </div>
       </section>

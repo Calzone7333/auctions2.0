@@ -10,7 +10,7 @@ test('categorize: real property_type values from the report', () => {
     'Flat': 'apartments', 'Flat and Floor': 'apartments', 'House and Residential Plot': 'houses',
     'Land and Building': 'houses', 'Residential Plot': 'land', 'Agricultural Land': 'agricultural',
     'Commercial Building': 'commercial', 'Shop': 'commercial', 'Godown': 'industrial',
-    'Plant and Machinery': 'vehicles', 'Car': 'vehicles', 'Scrap': 'other', 'Hosue': 'other',
+    'Plant and Machinery': 'machinery', 'MACHINERIES': 'machinery', 'Machineri': 'machinery', 'Car': 'vehicles', 'Jewellery': 'gold', 'Scrap': 'other', 'Hosue': 'other',
     '🏠 Independent House': 'houses', 'Carpet area flat': 'apartments', 'Vacant Site': 'land',
   };
   for (const [input, slug] of Object.entries(cases)) assert.equal(categorize(input).slug, slug, input);
@@ -99,4 +99,19 @@ test('card/detail never expose borrower or staff fields', () => {
   assert.equal(detail.description, 'Desc');
   assert.equal(detail.documents.length, 1); // duplicate notice de-duplicated
   assert.deepEqual(detail.gallery, []);
+});
+
+test('categorize: no false matches on look-alike words', () => {
+  const cases = {
+    'Residential Flat with Covered Car Parking': 'apartments', 'Golden Plot': 'land', 'Bus stand shop': 'commercial',
+    'Business centre': 'other', 'Two Wheeler': 'vehicles', 'Commercial Building, Plant & Machinery': 'machinery',
+  };
+  for (const [input, slug] of Object.entries(cases)) assert.equal(categorize(input).slug, slug, input);
+});
+
+test('category groups expand to existing slugs only', async () => {
+  const { CATEGORY_GROUPS, CATEGORY_SLUGS, categorySlugsFor } = await import('../src/utils/auctionMapper.js');
+  for (const g of Object.values(CATEGORY_GROUPS)) for (const s of g.slugs) assert.ok(CATEGORY_SLUGS.includes(s), s);
+  assert.deepEqual(categorySlugsFor('residential'), ['apartments', 'houses']);
+  assert.deepEqual(categorySlugsFor('land'), ['land']);
 });

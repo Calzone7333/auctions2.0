@@ -31,7 +31,7 @@ function SaveToggle({ auctionId, variant = 'icon', className }) {
     return (
       <button type="button" onClick={onClick} disabled={pending} aria-pressed={signedIn ? saved : undefined}
         className={cn('inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors disabled:opacity-60',
-          saved ? 'border-danger-600/30 bg-danger-50 text-danger-600' : 'border-slate-300 bg-white text-brand-900 hover:border-brand-400 hover:bg-brand-50', className)}>
+          saved ? 'border-danger-600/30 bg-danger-50 text-danger-600' : 'border-slate-300 bg-surface text-brand-950 hover:border-brand-400 hover:bg-brand-50', className)}>
         <Icon className={cn('size-4', pending && 'animate-spin', saved && !pending && 'fill-current')} />
         {!signedIn ? 'Log in to save' : saved ? 'Saved' : 'Save property'}
       </button>
@@ -39,7 +39,7 @@ function SaveToggle({ auctionId, variant = 'icon', className }) {
   }
   return (
     <button type="button" onClick={onClick} disabled={pending} aria-label={label} title={label} aria-pressed={signedIn ? saved : undefined}
-      className={cn('grid size-9 place-items-center rounded-full bg-white/90 shadow transition-colors hover:bg-white disabled:opacity-60', className)}>
+      className={cn('grid size-9 place-items-center rounded-full bg-white/90 shadow transition-colors hover:bg-surface disabled:opacity-60', className)}>
       <Icon className={cn('size-4', pending && 'animate-spin', saved ? 'fill-danger-600 text-danger-600' : 'text-slate-600')} />
     </button>
   );

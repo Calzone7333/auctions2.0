@@ -11,6 +11,7 @@ import { AdminError, DetailList, LoadingBlock, PageHeader, Panel } from '../comp
 import { AdminRoleBadge } from '../components/badges';
 import AdminPasswordForm from '../components/AdminPasswordForm';
 import { PreviewNotice } from '../components/preview';
+import { SITE } from '@/config/site';
 
 /**
  * The administrator's own Admin Panel account (auctionhub_admins). It is separate from any public-site account:
@@ -45,7 +46,7 @@ export default function Profile() {
             { label: 'Admin permissions', value: session?.permissions?.join(', ') },
           ]} />
           <p className="mt-4 text-xs text-slate-500">
-            This is an AuctionHub administrator account, separate from customer accounts on the public site. Name, email and role
+            This is a {SITE.name} administrator account, separate from customer accounts on the public site. Name, email and role
             are managed by the site owner, never from this panel.
           </p>
         </Panel>

@@ -1,6 +1,6 @@
 import { ApiError } from '../utils/ApiError.js';
 import { cached } from '../utils/cache.js';
-import { canonicalCity, categoryName, cleanText, istToIso, nowIST, toCard, toDetail } from '../utils/auctionMapper.js';
+import { CATEGORY_SLUGS, canonicalCity, categoryName, cleanText, istToIso, nowIST, toCard, toDetail } from '../utils/auctionMapper.js';
 import { CATEGORY_LIST } from './admin.queries.js';
 
 const MIN = 60_000;
@@ -156,6 +156,7 @@ export function createAdminService({ auctions, users, cfg, getCityVariants = asy
           banks: banksAll.items.length,
           withoutBank: num(overview.unassignedBank),
           categories: categoriesAll.items.filter((c) => c.total > 0).length,
+          categoriesTotal: CATEGORY_SLUGS.length, // every defined category (utils/auctionMapper.js), used or not
         },
         statusDistribution: status.items.map(({ key, label, total }) => ({ key, label, count: total })),
         topBanks: banks.items.slice(0, 8).map(({ key, label, total, upcoming }) => ({ key, label, total, upcoming })),

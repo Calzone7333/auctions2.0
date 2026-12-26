@@ -51,7 +51,7 @@ export default function Modal({ open, onClose, title, description, icon: Icon, c
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-brand-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) closeRef.current?.(); }}>
       <div ref={ref} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descId : undefined}
-        className={cn('max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-6 shadow-card-hover sm:rounded-2xl sm:p-8', className)}>
+        className={cn('max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-surface p-6 shadow-card-hover sm:rounded-2xl sm:p-8', className)}>
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             {Icon && <span className="mb-3 grid size-11 place-items-center rounded-xl bg-accent-50 text-accent-600"><Icon className="size-5" /></span>}

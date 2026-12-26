@@ -8,6 +8,7 @@ import { adminAuthService, adminService, onAdminSessionEnded, probeDevPreview } 
 import { AdminSessionContext, logoutIntent } from '../context/AdminSessionContext';
 import { ADMIN_PATHS } from '../config';
 import { AccessDenied, AdminError, FullPageMessage } from './feedback';
+import { SITE } from '@/config/site';
 
 const withNext = (pathname, location) => ({ pathname, search: `?next=${encodeURIComponent(location.pathname + location.search)}` });
 const toLogin = (location, reason) => <Navigate to={withNext(ADMIN_PATHS.login, location)} state={reason ? { reason } : undefined} replace />;
@@ -67,7 +68,7 @@ export default function AdminRoute() {
         <FullPageMessage icon={Clock} title="Admin panel not enabled yet">
           <p>{err.message}</p>
           <div className="mt-6 flex justify-center gap-3">
-            <Button to="/" variant="outline">Go to AuctionHub</Button>
+            <Button to="/" variant="outline">Go to {SITE.name}</Button>
             <Button onClick={signOut}>Sign out</Button>
           </div>
         </FullPageMessage>

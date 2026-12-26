@@ -4,6 +4,7 @@ import { AdminError, LoadingBlock, PageHeader, Panel, RefreshButton } from '../c
 import { OnOffBadge } from '../components/badges';
 import { SignOutButton } from './Profile';
 import { useDevPreview } from '../context/AdminSessionContext';
+import { SITE } from '@/config/site';
 
 /**
  * Read-only view of which features are switched on. Values come from the server as booleans/durations;
@@ -14,7 +15,7 @@ export default function Settings() {
   const devPreview = useDevPreview();
   return (
     <>
-      <PageHeader title="Settings" description="Which AuctionHub features are switched on. These are set by the site owner on the server and can't be changed from here."
+      <PageHeader title="Settings" description={`Which ${SITE.name} features are switched on. These are set by the site owner on the server and can't be changed from here.`}
         actions={<><RefreshButton onClick={reload} loading={loading && Boolean(s)} />{!devPreview && <SignOutButton />}</>} />
       {error ? <AdminError error={error} onRetry={reload} /> : loading ? <LoadingBlock rows={6} /> : (
         <div className="grid gap-6 lg:grid-cols-2">

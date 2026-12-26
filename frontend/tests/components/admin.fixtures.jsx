@@ -63,7 +63,7 @@ export const adminServiceModule = {
 
 // ---- data builders (shapes match backend/docs/admin-panel.md and admin-auth.md) ------------------
 export const auctionRow = (over = {}) => ({
-  id: 101, propertyId: 'PROP101', title: 'Flat in Tambaram', category: 'apartments', bankName: 'SBI', city: 'Chennai',
+  id: 101, propertyId: 'PROP101', title: 'Flat in Tambaram', category: { slug: 'apartments', name: 'Apartments & Flats' }, bankName: 'SBI', city: 'Chennai',
   reservePrice: 2500000, emdAmount: 250000, auctionDate: '2027-01-10T11:00:00+05:30', status: 'upcoming', listed: true,
   updatedAt: '2026-12-09T10:00:00+05:30', ...over,
 });
@@ -83,7 +83,7 @@ export const userStats = (over = {}) => ({ available: true, total: 16, admins: 7
 export const dashboardData = (over = {}) => ({
   data: {
     range: { from: null, to: null },
-    totals: { auctions: 11588, inactive: 1, upcoming: 120, live: 0, completed: 10824, dateTbc: 644, banks: 155, withoutBank: 5667, categories: 8 },
+    totals: { auctions: 11588, inactive: 1, upcoming: 120, live: 0, completed: 10824, dateTbc: 644, banks: 155, withoutBank: 5667, categories: 8, categoriesTotal: 10 },
     statusDistribution: [{ key: 'upcoming', label: 'Upcoming', count: 120 }, { key: 'closed', label: 'Completed', count: 10824 }],
     topBanks: [{ key: 'Canara Bank', label: 'Canara Bank', total: 1087, upcoming: 12 }],
     topCities: [{ key: 'Chennai', label: 'Chennai', total: 3449, upcoming: 40 }],

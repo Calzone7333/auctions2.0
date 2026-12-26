@@ -60,7 +60,7 @@ function ToastItem({ toast, duration, onDismiss }) {
 
   return (
     <div role={toast.tone === 'error' ? 'alert' : 'status'} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      className={cn('pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-white p-3.5 text-sm shadow-card-hover', cls)}>
+      className={cn('pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-surface p-3.5 text-sm shadow-card-hover', cls)}>
       <Icon className={cn('mt-0.5 size-4 shrink-0', iconCls)} />
       <div className="min-w-0 flex-1">
         {toast.title && <p className="font-semibold text-brand-950">{toast.title}</p>}

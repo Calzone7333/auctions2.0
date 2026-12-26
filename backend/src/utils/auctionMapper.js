@@ -8,16 +8,31 @@ import { env } from '../config/env.js';
 // Applied in order; first match wins. Patterns are shared with SQL (MySQL 8 ICU REGEXP),
 // so they must use syntax valid in both ICU and JavaScript.
 export const CATEGORY_RULES = [
+  { slug: 'gold', name: 'Gold & Jewellery', pattern: '\\b(gold\\b|jewel|ornaments?\\b|bullion)' },
   { slug: 'agricultural', name: 'Agricultural Land', pattern: '\\b(agri|farm|plantation|orchard)' },
-  { slug: 'vehicles', name: 'Vehicles & Machinery', pattern: '\\b(cars?|vehicles?|trucks?|lorry|lorries|bus|tractors?|machine|machines|machinery|excavator|jcb)\\b' },
+  // "Car" but not "car parking" (a flat with a covered car park is still a flat).
+  { slug: 'vehicles', name: 'Vehicles', pattern: '\\b(cars?\\b(?!\\s*park)|vehicles?\\b|trucks?\\b|lorry|lorries|bus(es)?\\b(?!\\s*(stand|stop|terminus|depot))|tractors?\\b|two[- ]?wheelers?|bikes?\\b|scooters?\\b|motor ?cycles?)' },
+  // "machiner" also matches the spellings in the data: Machinery, MACHINERIES, Machineri.
+  { slug: 'machinery', name: 'Machinery & Equipment', pattern: '\\b(machiner|machines?\\b|excavators?|jcb|equipment|generators?\\b)' },
   { slug: 'industrial', name: 'Industrial & Warehousing', pattern: '\\b(industr|factory|factories|shed|warehouse|godown|mill)' },
   { slug: 'commercial', name: 'Commercial Spaces', pattern: '\\b(commercial|shop|office|showroom|hotel|hospital|complex|mall|lodge|restaurant|marriage hall|kalyana mandapam)' },
   { slug: 'apartments', name: 'Apartments & Flats', pattern: '\\b(flat|apartment|floor)' },
-  { slug: 'houses', name: 'Houses & Villas', pattern: '\\b(house|villa|bungalow|duplex|building|independent|residence|home)' },
+  { slug: 'houses', name: 'Independent Houses', pattern: '\\b(house|villa|bungalow|duplex|building|independent|residence|home)' },
   { slug: 'land', name: 'Land & Plots', pattern: '\\b(land|plot|site|vacant)' },
 ];
 export const OTHER_CATEGORY = { slug: 'other', name: 'Other' };
 export const CATEGORY_SLUGS = [...CATEGORY_RULES.map((c) => c.slug), OTHER_CATEGORY.slug];
+/**
+ * Named groups of category slugs, accepted wherever a category filter is (public listing API).
+ * residential: flats and independent houses/villas are shown together as "Residential".
+ */
+export const CATEGORY_GROUPS = {
+  residential: { name: 'Residential', slugs: ['apartments', 'houses'] },
+  property: { name: 'All properties', slugs: ['apartments', 'houses', 'commercial', 'industrial', 'land', 'agricultural'] },
+  'machinery-vehicles': { name: 'Machinery & Vehicles', slugs: ['vehicles', 'machinery'] },
+};
+/** 'residential' → ['apartments','houses']; a plain slug → [slug]. */
+export const categorySlugsFor = (value) => CATEGORY_GROUPS[value]?.slugs ?? [value];
 const categoryBySlug = Object.fromEntries([...CATEGORY_RULES, OTHER_CATEGORY].map((c) => [c.slug, c]));
 const compiledRules = CATEGORY_RULES.map((r) => ({ ...r, re: new RegExp(r.pattern, 'i') }));
 

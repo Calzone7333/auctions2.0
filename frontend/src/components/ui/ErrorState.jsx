@@ -4,7 +4,7 @@ import Button from './Button';
 /** Friendly message for an API error from services/api.js, with an optional retry. */
 export function describeApiError(error) {
   if (!error) return null;
-  if (error.network) return { title: "Can't reach AuctionHub", text: 'Check your internet connection and try again.' };
+  if (error.network) return { title: "Can't reach Madras Auction", text: 'Check your internet connection and try again.' };
   if (error.status === 503) return { title: 'Listings are temporarily unavailable', text: 'Our data service is not responding right now. Please try again in a few minutes.' };
   if (error.status === 429) return { title: 'Too many requests', text: 'Please wait a moment and try again.' };
   if (error.status === 400) return { title: "Those filters didn't work", text: error.details?.map((d) => `${d.field}: ${d.issue}`).join('; ') || error.message };
