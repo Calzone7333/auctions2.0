@@ -2,12 +2,14 @@ import { readAuthConfig, REQUIRED_AUTH_TABLES, PASSWORD_RESET_TABLES } from './a
 import { findPrivilegeProblems } from '../config/dbPrivileges.js';
 import { findAuthGrantProblems } from './authGrants.js';
 import { transportConfigured } from '../config/dbTransport.js';
+import { smtpConfigured } from './smtp.mailer.js';
 
 /**
  * What must be true before AuctionHub may create an account in the shared `users` table.
  * Each missing item has a stable code (for operators and tests) and a plain message.
  */
 export const PREREQUISITES = {
+  DEVELOPMENT_ON_PRODUCTION: 'a local database: a development process may not use accounts on the production database',
   SHARED_ACCOUNTS_NOT_APPROVED: 'shared-account approval from the owner (AUTH_SHARED_ACCOUNTS_APPROVED)',
   AUTH_DB_USER_NOT_CONFIGURED: 'a restricted MySQL user for AuctionHub (AUTH_DB_USER / AUTH_DB_PASSWORD)',
   AUTH_DB_USER_FORBIDDEN: 'a restricted MySQL user; the configured account is not allowed for application writes',
@@ -19,6 +21,9 @@ export const PREREQUISITES = {
   RESET_MIGRATION_NOT_APPLIED: 'the approved password-reset migration (003_auctionhub_password_resets)',
   EMAIL_NOT_CONFIGURED: 'email delivery for password-reset links (AWS SES)',
   JWT_SECRET_NOT_CONFIGURED: 'a session signing secret of at least 32 bytes (JWT_ACCESS_SECRET)',
+  AUTH_MIGRATION_OUTDATED: 'the current version of migration 001_auctionhub_auth (auctionhub_refresh_tokens.password_fp)',
+  LEGACY_TIME_ZONE_NOT_SET: "the confirmed time zone of the other application's server (AUTH_LEGACY_TIME_ZONE)",
+  SMTP_NOT_CONFIGURED: 'email delivery for optional verification codes (SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM)',
 };
 
 const item = (code, extra) => ({ code, message: PREREQUISITES[code] + (extra ? ` (${extra})` : '') });
@@ -43,11 +48,16 @@ export function emailReadiness(cfg) {
  * @param {{ cfg?, getPool?, emailCheck? }} deps  injectable for tests
  */
 /**
- * Registration needs exactly what sign-in needs (a new account must be able to log in straight away), and no email:
- * registration does not send a verification email (decision 25 Dec 2026).
+ * Registration needs exactly what sign-in needs (a new account must be able to log in straight away). It sends no
+ * email, so it does not wait for SMTP (owner's decision 29 Dec 2026).
  */
 export async function checkRegistrationPrerequisites({ cfg = readAuthConfig(), getPool } = {}) {
   return checkAuthPrerequisites({ cfg, getPool, needsEmail: false, needsJwt: true });
+}
+
+/** Optional email verification (verify-email, resend-verification): registration's prerequisites plus SMTP. */
+export async function checkVerificationPrerequisites({ cfg = readAuthConfig(), getPool } = {}) {
+  return checkAuthPrerequisites({ cfg, getPool, needsEmail: false, needsJwt: true, needsSmtp: true });
 }
 
 /** Sign-in, sessions and saved auctions: everything except sending email. */
@@ -62,8 +72,10 @@ export async function checkPasswordResetPrerequisites({ cfg = readAuthConfig(), 
 
 export const jwtSecretReady = (cfg) => Buffer.byteLength(cfg.jwt?.secret ?? '', 'utf8') >= 32;
 
-async function checkAuthPrerequisites({ cfg, getPool, emailCheck = emailReadiness, needsEmail, needsJwt }) {
+async function checkAuthPrerequisites({ cfg, getPool, emailCheck = emailReadiness, needsEmail, needsJwt, needsSmtp = false }) {
   const missing = [];
+  // Stops here: nothing is opened on the production database, not even to check it.
+  if (cfg.developmentOnProduction) return [item('DEVELOPMENT_ON_PRODUCTION')];
   if (!cfg.sharedAccountsApproved) missing.push(item('SHARED_ACCOUNTS_NOT_APPROVED'));
 
   const user = cfg.db.user.toLowerCase();
@@ -94,6 +106,13 @@ async function checkAuthPrerequisites({ cfg, getPool, emailCheck = emailReadines
       const found = new Set(rows.map((r) => r.name));
       const absent = REQUIRED_AUTH_TABLES.filter((t) => !found.has(t));
       if (absent.length) missing.push(item('AUTH_MIGRATION_NOT_APPLIED', `missing: ${absent.join(', ')}`));
+      else {
+        const [cols] = await pool.query(
+          `SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'auctionhub_refresh_tokens' AND COLUMN_NAME = 'password_fp'`,
+        );
+        if (!cols.length) missing.push(item('AUTH_MIGRATION_OUTDATED'));
+      }
       const absentReset = needsEmail ? PASSWORD_RESET_TABLES.filter((t) => !found.has(t)) : [];
       if (absentReset.length) missing.push(item('RESET_MIGRATION_NOT_APPLIED', `missing: ${absentReset.join(', ')}`));
     } catch (e) {
@@ -102,6 +121,8 @@ async function checkAuthPrerequisites({ cfg, getPool, emailCheck = emailReadines
   }
 
   if (needsJwt && !jwtSecretReady(cfg)) missing.push(item('JWT_SECRET_NOT_CONFIGURED'));
+  if (!cfg.legacyTimeZoneSet) missing.push(item('LEGACY_TIME_ZONE_NOT_SET'));
+  if (needsSmtp && !smtpConfigured(cfg.smtp)) missing.push(item('SMTP_NOT_CONFIGURED'));
   if (needsEmail) {
     const mail = emailCheck(cfg);
     if (!mail.ready) missing.push(item('EMAIL_NOT_CONFIGURED', mail.reason));

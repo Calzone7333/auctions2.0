@@ -17,7 +17,7 @@ The `users` table is shared with another live application, and its `role='ADMIN'
 | Signing secret | `JWT_ACCESS_SECRET` | `ADMIN_JWT_SECRET` (must differ) |
 | Second factor | none | none (owner decision 25 Dec 2026): email + password, with lock-out |
 | Password policy | 8+ characters | 12+ characters, letter + number, not common |
-| Sign-up | self-service (when enabled) | **none**: operator provisioning only |
+| Sign-up | self-service (when enabled) | **none**. The first Super Admin comes from a one-time private link (§5.1); others from operator provisioning |
 
 ## 2. Database: migration 002 (prepared, NOT executed)
 
@@ -67,6 +67,8 @@ All responses use `{ success, data }` / `{ success:false, code, message, details
 |---|---|---|---|---|
 | GET | `/status` | — | `{ available, waitingFor? }` (`waitingFor` only outside production) | — |
 | GET | `/csrf` | — | `{ csrfToken }` + `ah_csrf` cookie | — |
+| GET | `/setup` | header `X-Admin-Setup-Key` | `{ open }` (`false` for a wrong or missing key) | `429` · `503` (key holder only) |
+| POST | `/setup` | same header, `{ fullName, email, password, confirmPassword }` | `201 { admin, nextStep: "LOGIN" }`; no session | `400` · `403 ADMIN_SETUP_CLOSED` / `CSRF_INVALID` · `429` · `503` |
 | POST | `/login` | `{ email, password }` (any other field, e.g. `role`, → 400) | `200 { admin, mustChangePassword, expiresAt, absoluteExpiresAt }` + `ah_admin` cookie | `400` validation · `401 ADMIN_INVALID_CREDENTIALS` · `403 ADMIN_DISABLED` / `CSRF_INVALID` · `423 ADMIN_LOCKED` · `429 RATE_LIMITED` · `503 ADMIN_AUTH_UNAVAILABLE` |
 | GET | `/session` | — | `200` same shape as login | `401 ADMIN_SESSION_REQUIRED` / `ADMIN_SESSION_EXPIRED` · `403 ADMIN_DISABLED` · `423` · `503` |
 | POST | `/logout` | — | `204`, cookie cleared, **every** session of that admin ends | never fails |
@@ -88,7 +90,24 @@ All responses use `{ success, data }` / `{ success:false, code, message, details
 
 ## 5. Provisioning (how an admin account will be created)
 
-There is no sign-up form and no default admin. An operator with shell access on the server runs:
+### 5.1 First Super Admin: the setup page (added 29 Dec 2026)
+
+`/admin/setup#key=<ADMIN_SETUP_KEY>` shows four fields (Name, Email, Password, Confirm Password) and creates one `SUPER_ADMIN`, active at once, with the password the owner typed. It works only while **all** of these hold:
+
+1. `ADMIN_SETUP_KEY` is set in `backend/.env`: 32+ random bytes in base64url, different from the signing secrets. Empty (default) = off.
+2. The visitor has that key. Without it a stranger who reached the page first could claim the panel. The key is in the URL fragment, which browsers don't send to servers, and the page removes it from the address bar.
+3. Every prerequisite in §7 steps 1–4 passes.
+4. `auctionhub_admins` is empty. The check is repeated inside the `INSERT`, behind a named MySQL lock, so simultaneous submissions create one account.
+
+After that it is closed for good: the app never deletes admins and its MySQL account has no `DELETE`. A disabled or demoted first admin doesn't reopen it. Everyone, including someone with the old link, sees only the normal sign-in page. No extra migration or grant is needed beyond 002 and §2.
+
+**Steps on the server:** generate a key with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`, put it in `ADMIN_SETUP_KEY`, restart the backend, open the link privately over HTTPS, create the account, then clear `ADMIN_SETUP_KEY` and restart.
+
+**Try it locally:** `npm run devdb:up -- --admin-setup` recreates `auctionhub_dev` without an admin and prints the link.
+
+### 5.2 Further accounts, or no web form: the script
+
+There is no public sign-up form and no default admin. An operator with shell access on the server runs:
 
 ```bash
 # Dry run (default): validates input and prerequisites; writes NOTHING and shows no secret.
@@ -111,6 +130,7 @@ node --env-file=.env scripts/provision-admin.js --email … --name "…" --role 
 | `ADMIN_DB_USER`, `ADMIN_DB_PASSWORD` | The restricted account from §2 |
 | `ADMIN_DB_SERVER_PUBLIC_KEY` or `ADMIN_DB_SSL_CA` (or the shared `DB_SERVER_PUBLIC_KEY` / `DB_SSL_CA`) | **Required.** The MySQL server's RSA public key or CA file from the DBA, so the new `caching_sha2_password` account can sign in without fetching the key over the connection (`dba-requirements.md` §2.3). Missing → `ADMIN_DB_TRANSPORT_NOT_CONFIGURED` |
 | `ADMIN_JWT_SECRET` | ≥ 32 random bytes, different from `JWT_ACCESS_SECRET` |
+| `ADMIN_SETUP_KEY` | One-time setup link for the first Super Admin (§5.1). Empty = off; clear it after use |
 | optional | `ADMIN_SESSION_IDLE_MINUTES` (30), `ADMIN_SESSION_MAX_HOURS` (8), `ADMIN_LOCKOUT_FAILURES` (5), `ADMIN_LOCKOUT_MINUTES` (15) |
 
 `ADMIN_PANEL_APPROVED` (docs/admin-panel.md) remains a separate switch for the panel itself.
@@ -121,7 +141,7 @@ node --env-file=.env scripts/provision-admin.js --email … --name "…" --role 
 2. DBA runs migration 002 (one table).
 3. DBA creates `auctionhub_admin_app` with the single grant in §2.
 4. Owner generates `ADMIN_JWT_SECRET` into `backend/.env`.
-5. The first `SUPER_ADMIN` is provisioned (§5) and activated.
+5. The first `SUPER_ADMIN` is created with the setup page (§5.1) or the script (§5.2).
 6. An approved end-to-end test: sign in with email and password, forced password change, open the panel, sign out.
 7. `ADMIN_PANEL_APPROVED=true`, by separate decision.
 

@@ -15,6 +15,8 @@ export const env = {
 
   // Public base URL that serves the database's relative `/uploads/...` paths. Unset = images/documents hidden.
   mediaBaseUrl: (process.env.MEDIA_BASE_URL ?? '').replace(/\/+$/, ''),
+  // Folder holding those /uploads files on this server. Set = served read-only at /uploads (media/uploads.js).
+  uploadsDir: (process.env.UPLOADS_DIR ?? '').trim(),
   // An image file reused on at least this many listings is treated as a generic placeholder.
   placeholderImageMinShares: Number(process.env.PLACEHOLDER_IMAGE_MIN_SHARES ?? 5),
   // Decision D4: free-text bank contact details are shown publicly only when explicitly allowed.
@@ -22,6 +24,10 @@ export const env = {
   // Login-gated details: signed-out visitors get a preview of GET /auctions/:id. Takes effect only when this is
   // true AND every sign-in prerequisite passes (see services/detailsGate.js). Default off.
   detailsLoginGate: bool(process.env.DETAILS_LOGIN_GATE, false),
+
+  // Premium only: full auction details, sale notices and past auction information (owner's decision 29 Dec 2026).
+  // Basic listings stay free. ON unless the setting is exactly "false", so a missing or mistyped setting never opens them.
+  premiumAccessRequired: String(process.env.PREMIUM_ACCESS_REQUIRED ?? '').trim().toLowerCase() !== 'false',
 
   db: {
     host: process.env.DB_HOST,

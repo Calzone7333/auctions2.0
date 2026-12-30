@@ -66,6 +66,18 @@ describe('development preview', () => {
 });
 
 describe('payments (read-only)', () => {
+  test('purchases on this site: live revenue after refunds, test payments apart and labelled, messages to review', async () => {
+    adminSession();
+    at('/admin/payments');
+    expect(await screen.findByText('Live revenue after refunds')).toBeTruthy();
+    expect(await screen.findByText('₹2,800')).toBeTruthy();
+    expect(screen.getByText(/never counted as revenue/)).toBeTruthy();
+    expect((await screen.findAllByText('TEST')).length).toBeGreaterThan(0);
+    expect(screen.getByText('amount mismatch')).toBeTruthy();
+    expect(screen.getByText('77')).toBeTruthy();
+    expect(adminService.purchaseEvents).toHaveBeenCalledWith(expect.objectContaining({ review: 'true' }));
+  });
+
   test('orders are not called revenue; rows carry no personal details', async () => {
     adminSession();
     adminService.paymentSummary.mockResolvedValue({ data: paymentSummaryData() });
@@ -99,7 +111,7 @@ describe('subscriptions (derived from account columns)', () => {
     at('/admin/subscriptions');
     expect(await screen.findByText('Account type not set')).toBeTruthy();
     expect(screen.getAllByText('Premium accounts').length).toBeGreaterThan(0);
-    expect(await screen.findByText(/No plan, price or subscription-history table exists/)).toBeTruthy();
+    expect(await screen.findByText(/The other application keeps no plan history/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New plan' }).disabled).toBe(true);
   });
 });
@@ -161,7 +173,8 @@ describe('media and blogs', () => {
     const user = userEvent.setup();
     adminSession();
     at('/admin/media');
-    expect(await screen.findByText('2 more use a generic placeholder')).toBeTruthy();
+    // The media page is lazy-loaded: give the first render more than findBy's 1 s default (flaked once under memory pressure).
+    expect(await screen.findByText('2 more use a generic placeholder', undefined, { timeout: 5000 })).toBeTruthy();
     expect(screen.getAllByText('With notice files').length).toBeGreaterThan(0);
     await user.selectOptions(await screen.findByLabelText('Media'), 'noPhoto');
     expect(adminService.media).toHaveBeenLastCalledWith(expect.objectContaining({ has: 'noPhoto' }));

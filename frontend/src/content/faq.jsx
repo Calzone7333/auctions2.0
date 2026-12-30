@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { PATHS } from '@/config/site';
-import { PRICING, hasPrices } from '@/config/pricing';
 
 /** FAQ content, shared by the FAQ page and the homepage (FAQ section + FAQPage structured data). */
 const L = ({ to, children }) => <Link to={to} className="font-medium text-brand-600 hover:underline">{children}</Link>;
@@ -40,7 +39,7 @@ export const FAQ_GROUPS = [
       { q: 'Do I need an account to browse?', a: 'No. Searching and viewing listings is free and needs no account.' },
       { q: 'What does an account add?', a: <>Saving properties to your dashboard and managing your profile. Account features are switched on only when the secure sign-in service is ready; the <L to={PATHS.register}>Register</L> page tells you if they aren't available yet.</> },
       { q: 'Where do I place bids?', a: "On the bank's e-auction portal named in the sale notice. Register there before the EMD deadline; your bids and results are kept in your account on that portal." },
-      { q: 'Is there a paid plan?', a: <>Browsing and searching listings is free. Subscription plans are available for buyers who follow auctions closely; {hasPrices(PRICING) ? <>prices are on the <L to={PATHS.pricing}>Pricing</L> page.</> : <>rates are being finalised, so please <L to={`${PATHS.contact}?subject=general`}>contact us for subscription details</L>. The <L to={PATHS.pricing}>Pricing</L> page has the plan options.</>}</> },
+      { q: 'Is there a paid plan?', a: <>Browsing and searching listings is free. Subscription plans for buyers who follow auctions closely, with their current amounts and durations, are listed on the <L to={PATHS.pricing}>Pricing</L> page.</> },
     ],
   },
 ];

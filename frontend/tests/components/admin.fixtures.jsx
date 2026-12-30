@@ -15,9 +15,11 @@ export const USER = { id: 2, fullName: 'Test User', email: 'user@example.test', 
 export const PASSWORD = 'Harbour-Lights-2027';
 export const err = (status, code, message = 'error') => Object.assign(new Error(message), { status, code });
 
-export const auth = { session: null, onChange: () => {}, admin: null, permissions: ['admin:read', 'users:read'], writes: false };
+export const auth = { session: null, onChange: () => {}, admin: null, permissions: ['admin:read', 'users:read'], writes: false, pricingWrites: false };
 /** Turns saving on, as the server would for an ADMIN/SUPER_ADMIN with ADMIN_WRITES_APPROVED and a ready writer account. */
 export const allowWrites = (on = true) => { auth.writes = on; };
+/** Turns pricing-plan saving on, as the server would with ADMIN_PRICING_WRITES_APPROVED and a ready writer account. */
+export const allowPricingWrites = (on = true) => { auth.pricingWrites = on; };
 /** Public-site sign-in (users table). Has no effect on the admin panel. */
 export const signedInAs = (user) => { auth.session = user ? { accessToken: 'test-token', user } : null; };
 /** Admin sign-in (the server would have set the ah_admin cookie). */
@@ -52,10 +54,10 @@ export const adminServiceModule = {
   onAdminSessionEnded: (fn) => { sessionEndedListeners.add(fn); return () => sessionEndedListeners.delete(fn); },
   /** Development preview probe: null (preview off) unless a test sets it, e.g. probeDevPreview.mockResolvedValue(devPreviewSession()). */
   probeDevPreview: vi.fn(async () => null),
-  adminAuthService: Object.fromEntries(['status', 'session', 'login', 'logout', 'changePassword'].map((k) => [k, vi.fn()])),
+  adminAuthService: Object.fromEntries(['status', 'session', 'login', 'logout', 'changePassword', 'setupStatus', 'setup'].map((k) => [k, vi.fn()])),
   adminService: Object.fromEntries(
     ['session', 'dashboard', 'auctions', 'auction', 'banks', 'categories', 'report', 'userStats', 'users', 'user', 'notifications', 'settings',
-      'platform', 'subscriptions', 'paymentSummary', 'payments', 'mediaSummary', 'media', 'saved', 'blogs',
+      'platform', 'subscriptions', 'paymentSummary', 'payments', 'purchaseSummary', 'purchases', 'purchaseEvents', 'mediaSummary', 'media', 'saved', 'blogs',
       'auctionRecord', 'blog', 'createAuction', 'updateAuction', 'addMedia', 'updateMedia', 'createBlog', 'updateBlog']
       .map((k) => [k, vi.fn()]),
   ),
@@ -127,6 +129,7 @@ export function resetAdminMocks() {
   auth.admin = null;
   auth.permissions = ['admin:read', 'users:read'];
   auth.writes = false;
+  auth.pricingWrites = false;
   sessionEndedListeners.clear();
   const a = adminServiceModule.adminService;
   const aa = adminServiceModule.adminAuthService;
@@ -155,7 +158,8 @@ export function resetAdminMocks() {
     if (auth.admin.mustChangePassword) throw err(403, 'ADMIN_PASSWORD_CHANGE_REQUIRED', 'Set a new password before using the admin panel.');
     const p = auth.permissions;
     const writeRole = ['ADMIN', 'SUPER_ADMIN'].includes(auth.admin.admin.role);
-    const features = { userDirectory: p.includes('users:read'), notifications: false, writes: auth.writes && writeRole, writesApproved: auth.writes, writeRole, writerReady: auth.writes, delete: false };
+    const features = { userDirectory: p.includes('users:read'), notifications: false, writes: auth.writes && writeRole, writesApproved: auth.writes, writeRole, writerReady: auth.writes || auth.pricingWrites,
+      pricingWrites: auth.pricingWrites && auth.admin.admin.role === 'SUPER_ADMIN', pricingWritesApproved: auth.pricingWrites, delete: false };
     return { data: { admin: auth.admin.admin, permissions: p, features } };
   });
   a.dashboard.mockResolvedValue(dashboardData());
@@ -222,6 +226,10 @@ export const insightDefaults = () => {
   s.subscriptions.mockResolvedValue({ data: subscriptionsData() });
   s.paymentSummary.mockResolvedValue({ data: paymentSummaryData() });
   s.payments.mockResolvedValue(page([paymentRow()], 1));
+  const totals = (over) => ({ orders: 0, paid: 0, failed: 0, refunded: 0, gross: 0, refunds: 0, net: 0, activePremium: 0, needsReview: 0, ...over });
+  s.purchaseSummary.mockResolvedValue({ data: { currency: 'INR', live: totals({ paid: 2, gross: 4000, refunds: 1200, net: 2800, activePremium: 1 }), test: totals({ paid: 5, gross: 9999, needsReview: 1 }) } });
+  s.purchases.mockResolvedValue(page([{ id: 1, mode: 'test', status: 'refunded', plan: '1 Month', months: 1, amount: 1200, refundedAmount: 1200, accountId: 77, razorpayOrderId: 'order_X1', razorpayPaymentId: 'pay_X1', createdAt: '2026-12-29T06:00:00Z' }], 1));
+  s.purchaseEvents.mockResolvedValue(page([{ id: 1, mode: 'test', type: 'payment.captured', outcome: 'amount_mismatch', needsReview: true, razorpayOrderId: 'order_X2', razorpayPaymentId: 'pay_X2', receivedAt: '2026-12-29T06:00:00Z' }], 1));
   s.saved.mockResolvedValue({ data: { total: 2, accounts: 1, auctions: 2, top: [{ id: 101, saves: 2, exists: true, title: 'Flat in Tambaram', city: 'Chennai', bankName: 'SBI', listed: true }] } });
   s.mediaSummary.mockResolvedValue({ data: { auctions: 10, mainImage: 6, placeholderImage: 2, noticeColumn: 4, withGallery: 1, withNoticeFiles: 4, withoutPhoto: 5, withoutNotice: 3, imageFiles: 1, noticeFiles: 4, noticeTypes: [{ type: 'pdf', count: 4 }] } });
   s.media.mockResolvedValue(page([]));

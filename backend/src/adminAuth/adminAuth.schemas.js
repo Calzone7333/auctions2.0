@@ -24,6 +24,27 @@ export const adminPasswordField = text('Create a password.')
   .refine((p) => /\d/.test(p), { error: 'Password must contain a number.' })
   .refine((p) => !COMMON_PASSWORDS.has(p.toLowerCase()), { error: 'This password is too common. Choose a different one.' });
 
+const NAME_RE = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
+/** First SUPER_ADMIN: exactly these four fields. The role is never accepted from the browser (any other field → 400). */
+export const adminSetupSchema = strict({
+  fullName: text('Enter your full name.')
+    .transform((s) => s.trim().replace(/\s+/g, ' '))
+    .pipe(z.string()
+      .min(2, { error: 'Name must be at least 2 characters.' })
+      .max(100, { error: 'Name must be 100 characters or fewer.' })
+      .regex(NAME_RE, { error: 'Use letters, spaces, dots, apostrophes or hyphens only.' })),
+  email: adminEmailField,
+  password: adminPasswordField,
+  confirmPassword: text('Re-enter your password.'),
+})
+  .superRefine((v, ctx) => {
+    if (v.confirmPassword !== v.password) ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: "Passwords don't match." });
+    const lower = v.password.toLowerCase();
+    const parts = [v.email.split('@')[0], ...v.fullName.toLowerCase().split(' ')].filter((p) => p.length >= 3);
+    if (parts.some((p) => lower.includes(p))) ctx.addIssue({ code: 'custom', path: ['password'], message: "Password can't contain your name or email." });
+  })
+  .transform(({ confirmPassword: _c, ...rest }) => rest);
+
 export const adminLoginSchema = strict({
   email: adminEmailField,
   // Not policy-checked here (that's for new passwords); length-capped for bcrypt.

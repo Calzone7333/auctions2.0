@@ -6,10 +6,9 @@
 -- public read account `auctionhub_ro` (dba-requirements.md §2.1) must never see. This keeps
 -- them on a separate account, so `auctionhub_ro` stays limited to the public auction tables.
 --
--- The app code that uses this account (a separate admin-only read pool with a SHOW GRANTS
--- allowlist, SESSION READ ONLY, and refusal of hado/root) is NOT built yet. Until it is, the
--- insight pages read through DB_USER. Once DB_USER becomes auctionhub_ro, those pages
--- answer 503 ADMIN_DATA_UNAVAILABLE. Nothing else breaks.
+-- The app uses this account when ADMIN_READ_DB_USER is set (src/admin/adminReadDb.js: SHOW GRANTS
+-- allowlist, SESSION READ ONLY, refusal of hado/root). Until then the insight pages read through
+-- DB_USER; once DB_USER is auctionhub_ro, they answer 503 ADMIN_DATA_UNAVAILABLE. Nothing else breaks.
 --
 -- Deliberately absent:
 --   * INSERT, UPDATE, DELETE, and DDL on any table;
@@ -40,7 +39,16 @@ GRANT SELECT (`user_id`, `auction_id`)
 GRANT SELECT (`id`, `title`, `property_type`, `city_name`, `bank_name`, `is_active`)
       ON `aquection_db`.`auctions` TO 'auctionhub_admin_ro'@'localhost';
 
+-- Purchases on this site. Only after migrations 004 and 007 (MySQL refuses a grant on a missing table or column).
+-- The buyer is an account id; no name, email or phone is stored in these tables.
+GRANT SELECT (`id`, `receipt`, `user_id`, `plan_name`, `duration_months`, `amount_paise`, `currency`, `mode`, `status`,
+              `razorpay_order_id`, `razorpay_payment_id`, `confirmed_by`, `failure_code`, `paid_at`, `access_starts_at`,
+              `access_ends_at`, `refunded_paise`, `refunded_at`, `created_at`)
+      ON `aquection_db`.`auctionhub_payment_orders` TO 'auctionhub_admin_ro'@'localhost';
+GRANT SELECT (`id`, `event_type`, `mode`, `razorpay_order_id`, `razorpay_payment_id`, `outcome`, `received_at`)
+      ON `aquection_db`.`auctionhub_payment_events` TO 'auctionhub_admin_ro'@'localhost';
+
 -- Recommended: ALTER USER 'auctionhub_admin_ro'@'localhost' WITH MAX_USER_CONNECTIONS 5;
 -- Verify: SHOW GRANTS FOR 'auctionhub_admin_ro'@'localhost';
---         should show USAGE plus the 4 grants above, and nothing else.
+--         should show USAGE plus the 6 grants above, and nothing else.
 -- Rollback: DROP USER 'auctionhub_admin_ro'@'localhost';

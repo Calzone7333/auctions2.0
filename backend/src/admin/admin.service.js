@@ -1,3 +1,4 @@
+import { withSignedNotices } from '../media/signedUploads.js';
 import { ApiError } from '../utils/ApiError.js';
 import { cached } from '../utils/cache.js';
 import { CATEGORY_SLUGS, canonicalCity, categoryName, cleanText, istToIso, nowIST, toCard, toDetail } from '../utils/auctionMapper.js';
@@ -183,7 +184,8 @@ export function createAdminService({ auctions, users, cfg, getCityVariants = asy
       const found = await auctions.findById(id);
       if (!found) throw ApiError.notFound('Auction not found');
       const detail = toDetail(found.row, { images: found.images, notices: found.notices, placeholders: await getPlaceholders(), now: now() });
-      return { ...detail, listed: bitOn(found.row.is_active), createdAt: istToIso(found.row.created_at).iso };
+      // Staff may open the notices: the route has checked the admin session and permission.
+      return { ...withSignedNotices(detail), listed: bitOn(found.row.is_active), createdAt: istToIso(found.row.created_at).iso };
     },
 
     async banks({ q, sort, order, page, limit }) {

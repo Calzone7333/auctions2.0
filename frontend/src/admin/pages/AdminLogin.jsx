@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Gavel, Mail, ShieldCheck } from 'lucide-react';
+import { Mail, ShieldCheck } from 'lucide-react';
+import BrandMark from '@/components/brand/BrandMark';
 import { Button, FormAlert, Input, PasswordInput, Spinner } from '@/components/ui';
 import { useForm } from '@/hooks/useForm';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -17,6 +18,7 @@ const NOTICES = {
   disabled: { tone: 'error', text: 'This administrator account has been disabled.' },
   locked: { tone: 'error', text: 'This administrator account is temporarily locked after too many failed attempts. Try again later.' },
   passwordChanged: { tone: 'success', text: 'Password changed. Please sign in with your new password.' },
+  setupDone: { tone: 'success', text: 'Super Admin account created. Sign in with your new email and password.' },
 };
 const FIELDS = ['email', 'password'];
 
@@ -79,7 +81,7 @@ export default function AdminLogin() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const form = useForm({
-    initialValues: { email: '', password: '' },
+    initialValues: { email: location.state?.reason === 'setupDone' ? location.state.email ?? '' : '', password: '' },
     validate,
     onSubmit: async (v) => {
       setAlert(null);
@@ -136,10 +138,10 @@ export default function AdminLogin() {
 
 export function Shell({ children }) {
   return (
-    <main className="grid min-h-screen bg-slate-50 lg:grid-cols-[1fr_minmax(0,560px)]">
+    <main className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_minmax(0,560px)]">
       <div className="relative hidden overflow-hidden bg-brand-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="flex items-center gap-2 font-semibold">
-          <span className="grid size-9 place-items-center rounded-lg bg-accent-400 text-brand-950"><Gavel className="size-5" /></span>
+          <BrandMark className="size-10 ring-1 ring-white/10 rounded-[11px]" />
           <span className="text-lg tracking-tight">{SITE.name} <span className="text-accent-300">Admin</span></span>
         </div>
         <div>
@@ -149,8 +151,10 @@ export function Shell({ children }) {
         <p className="text-xs text-white/40">Separate admin accounts · account lock-out · HttpOnly session checked on every request</p>
         <div aria-hidden className="pointer-events-none absolute -right-24 -bottom-24 size-96 rounded-full bg-accent-400/10" />
       </div>
-      <div className="flex items-center justify-center px-4 py-12 sm:px-8">
-        <div className="w-full max-w-md rounded-card border border-slate-200 bg-white p-6 shadow-card sm:p-8">{children}</div>
+      <div className="flex flex-col items-center justify-center gap-6 px-4 py-12 sm:px-8">
+        {/* Below lg the brand panel is hidden: the logo goes above the card instead. */}
+        <p className="flex items-center gap-2.5 font-semibold text-brand-950 lg:hidden"><BrandMark className="size-9" /><span className="text-lg tracking-tight">{SITE.name} <span className="text-accent-600">Admin</span></span></p>
+        <div className="w-full max-w-md rounded-card border border-line bg-surface p-6 shadow-card sm:p-8">{children}</div>
       </div>
     </main>
   );

@@ -35,6 +35,7 @@
 | Setting | Default |
 |---|---|
 | `ADMIN_WRITES_APPROVED` | false |
+| `ADMIN_PRICING_WRITES_APPROVED` | false |
 | `ADMIN_PANEL_APPROVED` | false |
 | `ADMIN_AUTH_APPROVED` | false |
 | `DB_WRITE_USER` | no writer configured |

@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "auction-backend",
   "version": "0.1.0",
   "private": true,
@@ -11,7 +11,11 @@
     "test": "node --test \"tests/**/*.test.js\"",
     "verify:live": "node --env-file-if-exists=.env scripts/verify-auctions-live.js",
     "testdb:up": "node scripts/testdb.mjs up",
-    "testdb:stop": "node scripts/testdb.mjs stop"
+    "testdb:stop": "node scripts/testdb.mjs stop",
+    "devdb:up": "node scripts/devdb.mjs up",
+    "devdb:down": "node scripts/devdb.mjs down",
+    "payments:reconcile": "node --env-file-if-exists=.env scripts/reconcile-payments.js",
+    "dev:local": "node --watch --env-file=.env.localdev src/server.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -22,6 +26,9 @@
     "helmet": "^9.0.0",
     "jose": "^6.3.1",
     "mysql2": "^3.27.0",
+    "nodemailer": "^11.4.1",
+    "razorpay": "^2.9.9",
+    "svg-captcha": "^1.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

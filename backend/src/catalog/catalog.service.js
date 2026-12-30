@@ -16,7 +16,7 @@ import {
   CATEGORY_GROUPS, CATEGORY_RULES, OTHER_CATEGORY, POSSESSION_LABELS, RESIDENTIAL_SUBTYPES,
   canonicalCity, categorySlugsFor, categorySql, cleanText, normalizePossession, nowIST, residentialSubtypeSql,
 } from '../utils/auctionMapper.js';
-import { buildListQuery, statusSql } from '../services/auctionQuery.js';
+import { buildListQuery, publicPriceSql, statusSql } from '../services/auctionQuery.js';
 import { getFilterOptions, getPlaceholderImages } from '../services/auction.service.js';
 
 const MIN = 60_000;
@@ -77,7 +77,7 @@ function subgroupsOf(hubSlugs, hubCategory) {
     .map(([key, g]) => ({ slug: key, name: g.name, categories: [...g.slugs] }));
 }
 
-export function createCatalogService({ run = query, now = nowIST, filterOptions = getFilterOptions, placeholders = getPlaceholderImages, cache = cached } = {}) {
+export function createCatalogService({ run = query, now = nowIST, filterOptions = getFilterOptions, placeholders = getPlaceholderImages, cache = cached, publicOnly = env.premiumAccessRequired } = {}) {
   async function catalog() {
     return cache('catalog', 5 * MIN, async () => {
       const t = now();
@@ -149,7 +149,9 @@ export function createCatalogService({ run = query, now = nowIST, filterOptions 
         cityVariants = cities.find((c) => c.value === canonicalCity(f.city))?.variants ?? [];
       }
       const ph = f.hasImage ? [...(await placeholders())] : [];
-      const ctx = { now: t, cityVariants, placeholders: ph, mediaConfigured: Boolean(env.mediaBaseUrl) };
+      const ctx = { now: t, cityVariants, placeholders: ph, mediaConfigured: Boolean(env.mediaBaseUrl), publicOnly };
+      // The price range must not give away what a finished auction's reserve price was.
+      const price = publicOnly ? publicPriceSql(t) : { sql: 'reserve_price', params: [] };
       // Each facet ignores its own filter, so every option shows how many results choosing it would give.
       const where = (over = {}) => buildListQuery({ ...f, ...over }, ctx);
       const full = where();
@@ -164,7 +166,7 @@ export function createCatalogService({ run = query, now = nowIST, filterOptions 
       const sums = statusSums(t);
 
       const [[totals], statusRow, catRows, cityRows, bankRows, typeRows, posRows, subRows] = await Promise.all([
-        run(`SELECT COUNT(*) AS total, MIN(reserve_price) AS minPrice, MAX(reserve_price) AS maxPrice FROM auctions WHERE ${full.where}`, full.params),
+        run(`SELECT COUNT(*) AS total, MIN(${price.sql}) AS minPrice, MAX(${price.sql}) AS maxPrice FROM auctions WHERE ${full.where}`, [...price.params, ...price.params, ...full.params]),
         run(`SELECT COUNT(*) AS \`all\`, ${sums.sql} FROM auctions WHERE ${noStatus.where}`, [...sums.params, ...noStatus.params]),
         run(`SELECT ${cat.sql} AS slug, COUNT(*) AS n FROM auctions WHERE ${noCategory.where} GROUP BY slug`, [...cat.params, ...noCategory.params]),
         run(`SELECT TRIM(city_name) AS v, COUNT(*) AS n FROM auctions WHERE ${noCity.where} AND city_name IS NOT NULL AND TRIM(city_name) <> '' GROUP BY v`, noCity.params),

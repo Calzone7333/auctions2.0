@@ -234,24 +234,22 @@ function Benefits() {
   );
 }
 
-/** 6. Pricing preview: same data and card as the Pricing page (config/pricing.js). */
+/** 6. Pricing preview: same data and card as the Pricing page (published by an admin, GET /api/pricing). Hidden until a plan is published. */
 function PricingPreview() {
   const pricing = usePricing();
+  if (!hasPrices(pricing)) return null;
   const plans = pricing.plans.map((p) => planView(p, pricing.plans));
-  const priced = hasPrices(pricing);
-  const cta = pricing.checkout.enabled ? { label: 'Choose plan', to: PATHS.pricing } : { label: 'Contact us', to: `${PATHS.contact}?subject=general` };
+  const cta = { label: 'View plan', to: `${PATHS.pricing}#plans` };
   return (
     <section className="border-y border-line bg-surface-2/60">
       <div className="container-page section">
         <SectionHeading
           eyebrow="Pricing"
           title="Subscription plans for auction buyers"
-          description={priced
-            ? 'Browse listings free, and subscribe for the period that suits your search.'
-            : 'Browse listings free. Monthly, quarterly, half-yearly and annual plans are available; contact us for subscription details.'}
+          description="Browse listings free, and subscribe for the period that suits your search."
           action={<Button to={PATHS.pricing} variant="outline" icon={ArrowRight} className="flex-row-reverse">View pricing</Button>}
         />
-        <div className="grid gap-4 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={`grid gap-x-4 gap-y-8 pt-4 sm:grid-cols-2 ${plans.length >= 4 ? 'lg:grid-cols-4' : plans.length === 3 ? 'lg:grid-cols-3' : ''}`}>
           {plans.map((p, i) => <Reveal key={p.id} stagger={i}><PlanCard plan={p} compact cta={cta} /></Reveal>)}
         </div>
       </div>

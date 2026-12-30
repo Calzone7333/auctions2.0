@@ -114,9 +114,10 @@ export function validateRegistration(values) {
 }
 
 /** The request body sent to POST /api/auth/register: exactly these four keys. */
-export const toRegisterPayload = (v) => ({
+export const toRegisterPayload = (v, captcha = {}) => ({
   fullName: normalizeName(v.fullName),
   email: normalizeEmail(v.email),
   password: v.password,
   confirmPassword: v.confirmPassword,
+  ...captcha,
 });

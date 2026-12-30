@@ -8,18 +8,21 @@ import { PageHeader, Panel } from '../components/feedback';
 import { AdminRoleBadge } from '../components/badges';
 import { PreviewActionButton, PreviewBadge, PreviewNotice } from '../components/preview';
 
-/** Proposed permissions (backend/docs/admin-management-plan.md §4). Not enforced yet: today every role can only read. */
+/**
+ * What each role can do, as the server enforces it (backend/src/admin/admin.routes.js: ADMIN_ROLES, WRITE_ROLES,
+ * PRICING_ROLES). Editing also needs its own approval switch; nothing can be deleted by any role.
+ * Keep this in step with the routes: it describes them, it does not grant anything.
+ */
 const ROLES = ['VIEWER', 'ADMIN', 'SUPER_ADMIN'];
 const MATRIX = [
-  ['Dashboard, auctions, banks, categories, reports', [1, 1, 1]],
-  ['Account and payment counts', [1, 1, 1]],
-  ['Create, edit, publish and unpublish auctions', [0, 1, 1]],
-  ['Manage auction images and notices', [0, 1, 1]],
-  ['Delete auctions', [0, 0, 1]],
-  ['Block, unblock and unlock customer accounts', [0, 1, 1]],
-  ["Change a customer's plan or expiry", [0, 0, 1]],
-  ['Blogs', [0, 1, 1]],
-  ['Manage admin accounts and roles', [0, 0, 1]],
+  ['View the dashboard, auctions, media, banks, categories and reports', [1, 1, 1]],
+  ['View subscription and payment summaries', [1, 1, 1]],
+  ['Add, edit, publish and unpublish auctions, with their images and notices', [0, 1, 1], 'Only while auction and blog editing is approved'],
+  ['Add and edit blog posts', [0, 1, 1], 'Only while auction and blog editing is approved'],
+  ['Create and edit pricing plans', [0, 0, 1], 'Only while pricing editing is approved'],
+  ['Delete auctions, blogs, plans or accounts', [0, 0, 0], 'Not available to any role'],
+  ["Change a customer's account, plan or payment", [0, 0, 0], 'Not available in the admin panel'],
+  ['Create admin accounts, reset passwords, unlock accounts', [0, 0, 0], 'Server command line only (provision-admin.js)'],
 ];
 
 /**
@@ -38,8 +41,9 @@ export default function AdminAccounts() {
       <PageHeader title="Admin accounts" description="Who can use the admin panel, and what each role may do."
         actions={<><PreviewBadge /><PreviewActionButton icon={UserPlus} variant="accent">Add administrator</PreviewActionButton></>} />
       <PreviewNotice title="Admin management: coming after approval">
-        Admin accounts are kept apart from customer accounts, in their own table. Until admin management is approved, the first
-        administrator is created by the site owner with the provisioning script; nothing here creates, changes or deletes an account.
+        Admin accounts are kept apart from customer accounts, in their own table. The first super administrator is created once
+        by the site owner on the private setup page; any further account is created on the server. Nothing here creates, changes
+        or deletes an account.
       </PreviewNotice>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -68,24 +72,24 @@ export default function AdminAccounts() {
 
         <Panel title="Account rules">
           <ul className="space-y-2 text-sm text-slate-600">
-            <li>No public admin registration: accounts are created by a super administrator.</li>
-            <li>New accounts start with a temporary password that must be changed at first sign-in.</li>
+            <li>No public admin registration: the first super administrator is created once on the private setup page, which then closes for good.</li>
+            <li>Further accounts are created on the server and start with a temporary password that must be changed at first sign-in.</li>
+            <li>A forgotten password or a lock-out is fixed on the server&apos;s command line; there is no reset by email or web page.</li>
             <li>Accounts are disabled, never deleted, so the record of who did what stays intact.</li>
-            <li>You can&apos;t demote or disable yourself, or the last active super administrator.</li>
             <li className="flex gap-1.5"><KeyRound className="mt-0.5 size-4 shrink-0 text-slate-400" />Sign-in is email and password, with lock-out after repeated failures.</li>
           </ul>
         </Panel>
       </div>
 
-      <Panel className="mt-6" title="Role permissions" description="Proposed. Today every role is read-only." bodyClassName="p-0">
+      <Panel className="mt-6" title="Role permissions" description="Checked by the server on every request. Editing also needs its approval switch to be on." bodyClassName="p-0">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <caption className="sr-only">Proposed permissions per admin role</caption>
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <caption className="sr-only">Permissions per admin role</caption>
             <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-500 uppercase">
-              <tr><th scope="col" className="px-4 py-3">Permission</th>{ROLES.map((r) => <th key={r} scope="col" className="px-4 py-3 text-center"><AdminRoleBadge role={r} /></th>)}</tr>
+              <tr><th scope="col" className="px-4 py-3">Permission</th>{ROLES.map((r) => <th key={r} scope="col" className="px-4 py-3 text-center"><AdminRoleBadge role={r} /></th>)}<th scope="col" className="px-4 py-3">Condition</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {MATRIX.map(([label, allowed]) => (
+              {MATRIX.map(([label, allowed, note]) => (
                 <tr key={label}>
                   <th scope="row" className="px-4 py-2.5 font-normal text-slate-700">{label}</th>
                   {allowed.map((ok, i) => (
@@ -93,6 +97,7 @@ export default function AdminAccounts() {
                       {ok ? <Check className="mx-auto size-4 text-success-600" aria-label="Allowed" /> : <Minus className="mx-auto size-4 text-slate-300" aria-label="Not allowed" />}
                     </td>
                   ))}
+                  <td className="px-4 py-2.5 text-xs text-slate-500">{note ?? 'Always'}</td>
                 </tr>
               ))}
             </tbody>

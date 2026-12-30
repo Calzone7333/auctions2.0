@@ -1,93 +1,116 @@
 /**
- * Subscription pricing, served by GET /api/pricing from ONE owner-approved backend file.
+ * Subscription pricing, served by GET /api/pricing and used by checkout (src/payments) as the ONLY source of amounts.
  *
- * Why a file and not the database: aquection_db has no plans/prices table. Plan status lives only in
- * users.account_type (FREE | PREMIUM) and users.plan_expiry_date, and `payments` records orders, not offers.
- * Prices are therefore configuration that the owner approves, never values invented by the application.
+ * Source (28 Dec 2026): the auctionhub_pricing_plans table (migration 005), managed by a SUPER_ADMIN in the admin
+ * panel; migration 006 adds the four default plans as ordinary rows. No plan or amount is hard-coded here.
  *
- * Switch: PRICING_APPROVED must be exactly "true" (owner decision, 26 Dec 2026: no prices are shown until the
- * official Madras Auction rates are confirmed). Off → { available: false, reason: 'not_approved' }; the file isn't read.
- * Source: PRICING_CONFIG_FILE (absolute path), else backend/config/pricing.json. No file → { available: false }
- * and the website says pricing isn't published. Nothing is ever defaulted: a file that fails validation is
- * refused as a whole, and the `approval` block (who approved the prices, and when) is mandatory.
+ * SHOWING plans and SELLING them are separate:
+ *   - shown (loadPublicPlans, GET /api/pricing): every plan that is enabled AND visible, whether or not payments are on.
+ *     A SUPER_ADMIN publishes a plan by switching both on.
+ *   - sold  (loadPricing, src/payments): additionally needs PRICING_APPROVED=true, the owner's approval of the prices.
+ *     Without it loadPricing refuses before any database read, so no order can be created, and checkoutAvailable is false.
+ *
+ * When there is nothing to return:
+ *   - PRICING_APPROVED is not exactly "true"      → { available: false, reason: 'not_approved' } (loadPricing only)
+ *   - table missing or not granted (migration 005) → { available: false, reason: 'pricing_not_setup' } (a setup step, not a fault)
+ *   - no plan both enabled and visible          → { available: false, reason: 'no_plans' }
+ *   - database error                            → { available: false, reason: 'unavailable' }
+ * Reads use the application's READ ONLY pool: the same aquection_db connection as the rest of the site. There is no
+ * other pricing database, in development or production (docs/pricing-activation.md).
  */
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
-import { memoizeTtl } from '../utils/cache.js';
+import { query as readQuery } from '../config/db.js';
+import { pricingRepository } from './pricing.repository.js';
 
-const BACKEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const DEFAULT_PRICING_FILE = path.join(BACKEND, 'config', 'pricing.json');
+const readOnly = { query: async (sql, params) => [await readQuery(sql, params)] };
+/** An account with table-level grants gets "access denied" for a table that doesn't exist, so that means not set up too. */
+export const NOT_SET_UP = new Set(['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_TABLEACCESS_DENIED_ERROR']);
 
-const text = (max) => z.string().trim().min(1).max(max);
-const planSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]{1,32}$/, 'lower-case letters, digits and hyphens'),
-  name: text(60),
-  durationMonths: z.number().int().min(1).max(60),
-  /** Whole rupees, as charged (GST treatment stated in taxNote). */
-  priceInr: z.number().int().positive().max(10_000_000),
-  description: text(200).optional(),
-  /** The users.account_type a purchase grants. Only PREMIUM exists in the shared database. */
-  accountType: z.literal('PREMIUM').default('PREMIUM'),
-});
+/** The owner's approval to SELL at the published prices. Only the exact word "true" counts. */
+export const pricingApproved = (e = process.env) => e.PRICING_APPROVED === 'true';
 
-export const pricingSchema = z.strictObject({
-  currency: z.literal('INR'),
-  approval: z.strictObject({
-    approvedBy: text(120),
-    approvedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD'),
-    /** Optional note on where the figures come from, e.g. "matches the other application's checkout". */
-    source: text(300).optional(),
-  }),
-  /** Shown under the prices; null = say nothing about tax. */
-  taxNote: text(200).nullable().default(null),
-  plans: z.array(planSchema).min(1).max(12)
-    .refine((ps) => new Set(ps.map((p) => p.id)).size === ps.length, 'plan ids must be unique'),
-  includes: z.array(text(160)).max(20).default([]),
-  terms: z.array(text(300)).max(20).default([]),
-  free: z.strictObject({ name: text(60), description: text(200).optional(), includes: z.array(text(160)).max(20).default([]) }).optional(),
-});
+/** Whole-number discount, or null when there is no higher original price. */
+export const discountPercent = (price, original) => (original > price ? Math.round((1 - price / original) * 100) : null);
 
-/** → { available: true, pricing } or { available: false, reason, problems? }. Never throws. */
-export async function loadPricing(e = process.env) {
-  if (String(e.PRICING_APPROVED ?? '').trim() !== 'true') return { available: false, reason: 'not_approved' };
-  const file = (e.PRICING_CONFIG_FILE ?? '').trim() || DEFAULT_PRICING_FILE;
-  let raw;
-  try {
-    raw = await readFile(file, 'utf8');
-  } catch (err) {
-    if (err.code === 'ENOENT') return { available: false, reason: 'not_configured' };
-    return { available: false, reason: 'unreadable', problems: [err.code ?? 'read error'] };
-  }
-  let json;
-  try { json = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { return { available: false, reason: 'invalid', problems: ['not valid JSON'] }; }
-  const parsed = pricingSchema.safeParse(json);
-  if (!parsed.success) {
-    return { available: false, reason: 'invalid', problems: parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) };
-  }
-  return { available: true, pricing: parsed.data };
+/** For checkout: the published plans, only once PRICING_APPROVED is on. */
+export async function loadPricing({ q = readOnly, approved = pricingApproved() } = {}) {
+  return approved ? loadPublicPlans({ q }) : { available: false, reason: 'not_approved' };
 }
 
-/** What the public API returns: plans plus derived per-month prices; approval details stay on the server. */
-export function toPublicPricing(result) {
-  if (!result.available) return { available: false, reason: result.reason, checkoutAvailable: false };
-  const { approval, plans, ...rest } = result.pricing;
+/**
+ * For display: → { available: true, pricing: { currency, plans, updatedAt } } or { available: false, reason }. Never throws.
+ * Plan shape kept for src/payments: { id (the permanent slug), name, durationMonths, priceInr, description, accountType }.
+ */
+export async function loadPublicPlans({ q = readOnly } = {}) {
+  let plans;
+  try {
+    plans = await pricingRepository.publicPlans(q);
+  } catch (e) {
+    const code = e?.code ?? e?.cause?.code;
+    return { available: false, reason: NOT_SET_UP.has(code) ? 'pricing_not_setup' : 'unavailable' };
+  }
+  if (!plans.length) return { available: false, reason: 'no_plans' };
+  return {
+    available: true,
+    pricing: {
+      currency: 'INR',
+      updatedAt: plans.map((p) => p.updatedAt).filter(Boolean).sort().at(-1) ?? null,
+      plans: plans.map((p) => ({
+        id: p.slug,
+        name: p.name,
+        durationMonths: p.durationMonths,
+        priceInr: p.priceInr,
+        originalPriceInr: p.originalPriceInr,
+        discountPercent: discountPercent(p.priceInr, p.originalPriceInr),
+        description: p.description,
+        features: p.features,
+        badge: p.badge,
+        /** The users.account_type a purchase grants. Only PREMIUM exists in the shared database. */
+        accountType: 'PREMIUM',
+      })),
+    },
+  };
+}
+
+/** What the public API returns: plans plus derived per-month prices. Admin ids, versions and flags stay on the server. */
+export function toPublicPricing(result, checkout = false) {
+  if (!result.available) return { available: false, reason: result.reason, checkoutAvailable: false, checkoutRestricted: false };
+  const { plans, currency, updatedAt } = result.pricing;
   const perMonth = (p) => Math.round(p.priceInr / p.durationMonths);
   const lowest = Math.min(...plans.map(perMonth));
   return {
     available: true,
-    ...rest,
+    currency,
+    updatedAt,
     plans: plans.map((p) => ({ ...p, perMonthInr: perMonth(p), bestValue: plans.length > 1 && perMonth(p) === lowest })),
-    approvedOn: approval.approvedOn,
-    // AuctionHub has no payment flow: purchases happen in the other application or by enquiry.
-    checkoutAvailable: false,
+    /** True only while the prices are approved for sale AND online payment is switched on and ready (src/payments). */
+    checkoutAvailable: checkout === true || checkout === 'open',
+    /** Test mode: open to named testers only. Signed-in pages ask GET /api/payments/access; everyone else sees "coming soon". */
+    checkoutRestricted: checkout === 'testers',
   };
 }
 
-/** Re-read at most once a minute, so an approved change applies without a restart. */
-export const createPricingSource = ({ env = process.env, log = () => {} } = {}) => memoizeTtl(async () => {
-  const r = await loadPricing(env);
-  if (!r.available && !['not_configured', 'not_approved'].includes(r.reason)) log(`[pricing] refused: ${r.reason}${r.problems ? ` (${r.problems.join('; ')})` : ''}`);
-  return toPublicPricing(r);
-}, 60_000);
+const sources = new Set();
+/** Called after every admin pricing change, so the Pricing page shows it on the next request. */
+export function invalidatePricing() {
+  for (const s of sources) s.clear();
+}
+
+/** Cached for `ttlMs` (30 s), and cleared at once by invalidatePricing(). */
+export function createPricingSource({ load = loadPublicPlans, approved = pricingApproved, checkoutReady = async () => false, log = () => {}, ttlMs = 30_000 } = {}) {
+  let entry = null;
+  const source = async () => {
+    if (entry && entry.expires > Date.now()) return entry.value;
+    const value = (async () => {
+      const r = await load();
+      if (!r.available && r.reason === 'unavailable') log('[pricing] plans could not be read from the database');
+      return toPublicPricing(r, r.available && approved() ? await checkoutReady() : false);
+    })();
+    entry = { value, expires: Date.now() + ttlMs };
+    value.catch(() => { entry = null; });
+    return value;
+  };
+  const handle = { clear: () => { entry = null; } };
+  sources.add(handle);
+  source.clear = handle.clear;
+  return source;
+}

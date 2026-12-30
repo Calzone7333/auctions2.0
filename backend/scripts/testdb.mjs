@@ -114,6 +114,8 @@ export async function reset() {
     await root.query(`DROP DATABASE IF EXISTS \`${db}\`; CREATE DATABASE \`${db}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; USE \`${db}\`;`);
     await root.query(await readFile(path.join(BACKEND, 'tests', 'fixtures', 'aquection-structure.sql'), 'utf8'));
     await root.query(SEED);
+    // This site's payment tables (empty): the admin read account's grant file names them.
+    for (const m of ['004_auctionhub_payments', '007_auctionhub_payment_mode_refunds']) await root.query(await readFile(path.join(BACKEND, 'migrations', `${m}.up.sql`), 'utf8'));
     const password = randomBytes(24).toString('base64url');
     await root.query(`DROP USER IF EXISTS '${TEST_DB.writerUser}'@'localhost'`);
     await root.query(`CREATE USER '${TEST_DB.writerUser}'@'localhost' IDENTIFIED BY ?`, [password]);

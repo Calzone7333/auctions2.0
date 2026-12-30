@@ -22,6 +22,14 @@ export function readAdminConfig(e = process.env) {
      * restricted writer account exists (docs/sql/auctionhub_writer.grants.sql). There is no Delete at any level.
      */
     writesApproved: bool(e.ADMIN_WRITES_APPROVED),
+    /**
+     * Separate owner approval for adding and editing subscription PRICING PLANS only (auctionhub_pricing_plans,
+     * SUPER_ADMIN only). Independent of ADMIN_WRITES_APPROVED, which covers auctions, their media and blogs, and no
+     * longer covers pricing. Default OFF: POST/PATCH /pricing/plans then answer 503 PRICING_WRITES_DISABLED.
+     * Still needs the restricted writer account with docs/sql/auctionhub_pricing.grants.sql. Plans are never deleted.
+     * Selling at the published prices is a further, separate approval (PRICING_APPROVED).
+     */
+    pricingWritesApproved: bool(e.ADMIN_PRICING_WRITES_APPROVED),
   };
 }
 

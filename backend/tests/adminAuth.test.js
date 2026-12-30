@@ -11,7 +11,8 @@ import { createAdminAuthRouter, createDefaultAdminAuthService } from '../src/adm
 import { requireAdminSession } from '../src/middleware/requireAdminSession.js';
 import { checkAdminAuthPrerequisites, findAdminGrantProblems } from '../src/adminAuth/prerequisites.js';
 import { createAdminRepository } from '../src/adminAuth/adminAuth.repository.js';
-import { buildProvisioningPlan, describePlan, parseArgs, runProvisioning, temporaryPassword } from '../src/adminAuth/provisioning.js';
+import { buildProvisioningPlan, describePlan, parseArgs, runProvisioning, runRecovery, temporaryPassword } from '../src/adminAuth/provisioning.js';
+import bcrypt from 'bcryptjs';
 import { adminPasswordField } from '../src/adminAuth/adminAuth.schemas.js';
 import { hashPassword } from '../src/auth/password.service.js';
 import { createTokenService } from '../src/auth/token.service.js';
@@ -384,5 +385,101 @@ describe('provisioning (scripts/provision-admin.js)', () => {
     await assert.rejects(runProvisioning({ plan: sa, repo, checkPrerequisites: none, execute: true }), /already exists/);
     assert.equal(inserted.length, 1);
     assert.equal(inserted[0].status, 'ACTIVE');
+  });
+
+  describe('command-line recovery: --reset-password / --unlock', () => {
+    const fakeRepo = (row) => {
+      const writes = [];
+      return {
+        writes,
+        findByEmail: async (e) => (row && row.email === e ? { ...row } : null),
+        resetPassword: async (id, hash) => { writes.push({ op: 'reset', id, hash }); return true; },
+        unlock: async (id) => { writes.push({ op: 'unlock', id }); return true; },
+      };
+    };
+    const owner = { id: 7, email: 'owner@example.com', role: 'SUPER_ADMIN', status: 'ACTIVE', passwordHash: HASH, locked: true, failedLoginCount: 5, sessionVersion: 3 };
+    const none = async () => [];
+
+    test('flags: one action at a time; create-only arguments are not mixed in', () => {
+      assert.equal(parseArgs(['--reset-password', '--email', 'a@b.co']).action, 'reset-password');
+      assert.equal(parseArgs(['--unlock', '--email', 'a@b.co', '--execute']).action, 'unlock');
+      assert.throws(() => parseArgs(['--unlock', '--reset-password']), /only one/);
+      assert.equal(parseArgs(['--email', 'a@b.co']).action, undefined, 'plain create is unchanged');
+    });
+
+    test('dry run writes nothing and reveals no password or hash', async () => {
+      for (const action of ['reset-password', 'unlock']) {
+        const repo = fakeRepo(owner);
+        const out = await runRecovery({ action, email: ' Owner@Example.com ', repo, checkPrerequisites: none, execute: false, cfg: pcfg });
+        assert.equal(out.executed, false);
+        assert.equal(repo.writes.length, 0);
+        assert.equal(out.secrets, undefined);
+        assert.deepEqual(Object.keys(out.admin).sort(), ['email', 'failedLoginCount', 'id', 'locked', 'role', 'status']);
+        assert.doesNotMatch(JSON.stringify(out), /\$2[aby]\$/);
+      }
+    });
+
+    test('nothing is written while a prerequisite is missing; unknown email and bad input are refused', async () => {
+      const repo = fakeRepo(owner);
+      const blocked = await runRecovery({ action: 'reset-password', email: owner.email, repo, execute: true, cfg: pcfg,
+        checkPrerequisites: async () => [{ code: 'ADMIN_AUTH_NOT_APPROVED', message: 'm' }] });
+      assert.equal(blocked.executed, false);
+      assert.equal(blocked.missing.length, 1);
+      await assert.rejects(runRecovery({ action: 'unlock', email: 'nobody@example.com', repo, checkPrerequisites: none, execute: true, cfg: pcfg }), /No admin account/);
+      await assert.rejects(runRecovery({ action: 'unlock', email: 'not-an-email', repo, checkPrerequisites: none, execute: true, cfg: pcfg }), /valid --email/);
+      await assert.rejects(runRecovery({ action: 'delete', email: owner.email, repo, checkPrerequisites: none, execute: true, cfg: pcfg }), /Unknown recovery action/);
+      assert.equal(repo.writes.length, 0);
+    });
+
+    test('reset: a fresh random temporary password, stored only as a bcrypt hash; returned once for the terminal', async () => {
+      const repo = fakeRepo(owner);
+      const out = await runRecovery({ action: 'reset-password', email: owner.email, repo, checkPrerequisites: none, execute: true, cfg: pcfg });
+      assert.equal(out.executed, true);
+      assert.deepEqual(repo.writes.map((w) => [w.op, w.id]), [['reset', 7]]);
+      const { tempPassword } = out.secrets;
+      assert.ok(adminPasswordField.safeParse(tempPassword).success, 'meets the admin password policy');
+      assert.match(repo.writes[0].hash, /^\$2a\$12\$/);
+      assert.ok(await bcrypt.compare(tempPassword, repo.writes[0].hash));
+      assert.ok(!repo.writes[0].hash.includes(tempPassword));
+      const again = await runRecovery({ action: 'reset-password', email: owner.email, repo, checkPrerequisites: none, execute: true, cfg: pcfg });
+      assert.notEqual(again.secrets.tempPassword, tempPassword, 'never reused');
+    });
+
+    test('unlock: clears the lock only; an account that is not locked is left alone', async () => {
+      const repo = fakeRepo(owner);
+      assert.equal((await runRecovery({ action: 'unlock', email: owner.email, repo, checkPrerequisites: none, execute: true, cfg: pcfg })).executed, true);
+      assert.deepEqual(repo.writes, [{ op: 'unlock', id: 7 }]);
+      const fine = fakeRepo({ ...owner, locked: false, failedLoginCount: 0 });
+      const out = await runRecovery({ action: 'unlock', email: owner.email, repo: fine, checkPrerequisites: none, execute: true, cfg: pcfg });
+      assert.equal(out.executed, false);
+      assert.match(out.note, /not locked/);
+      assert.equal(fine.writes.length, 0);
+    });
+
+    test('SQL: reset forces a change at next sign-in, clears the lock and ends every session; unlock touches only the lock', async () => {
+      const sql = [];
+      const repo = createAdminRepository(() => ({ query: async (s, p) => { sql.push({ s, p }); return [{ affectedRows: 1 }]; } }));
+      assert.equal(await repo.resetPassword(7, '$2a$12$h'), true);
+      assert.equal(await repo.unlock(7), true);
+      const [reset, unlock] = sql.map((x) => x.s.replace(/\s+/g, ' '));
+      for (const part of ['must_change_password = 1', 'failed_login_count = 0', 'locked_until = NULL', 'session_version = session_version + 1', 'WHERE id = ?']) {
+        assert.ok(reset.includes(part), part);
+      }
+      assert.doesNotMatch(reset, /\b(role|status)\s*=/, 'reset never changes role or status');
+      assert.equal(unlock, 'UPDATE auctionhub_admins SET failed_login_count = 0, locked_until = NULL WHERE id = ?');
+      assert.deepEqual(sql[0].p, ['$2a$12$h', 7]);
+    });
+
+    test('recovery is reachable only from the command line: no route, page or service calls it', () => {
+      const root = new URL('../', import.meta.url);
+      const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory()
+        ? walk(new URL(`${d.name}/`, dir)) : /\.(m?js|jsx)$/.test(d.name) ? [new URL(d.name, dir)] : []));
+      const callers = [...walk(new URL('src/', root)), ...walk(new URL('scripts/', root)), ...walk(new URL('../frontend/src/', root))]
+        .filter((f) => /runRecovery|\.resetPassword\(\s*(found|id)|\.unlock\(|--reset-password|--unlock/.test(readFileSync(f, 'utf8')))
+        .map((f) => f.pathname.replace(/^.*?\/(backend|frontend)\//, '$1/'));
+      assert.deepEqual(callers.sort(), ['backend/scripts/provision-admin.js', 'backend/src/adminAuth/adminAuth.repository.js', 'backend/src/adminAuth/provisioning.js']);
+      const adminRoutes = readFileSync(new URL('src/adminAuth/adminAuth.routes.js', root), 'utf8');
+      assert.doesNotMatch(adminRoutes, /reset|unlock|forgot/i, 'admin sign-in API has no reset, unlock or forgot-password endpoint');
+    });
   });
 });

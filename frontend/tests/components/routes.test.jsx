@@ -1,10 +1,14 @@
-// The email-verification page is gone: /verify-email is an ordinary "Page not found".
+// Auth routes: /verify-email is the optional 6-digit code page (nothing links to it; login never requires it).
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('@/services/authService', () => ({
-  authService: { status: vi.fn(async () => ({ data: { registration: { available: false }, signIn: { available: false } } })), logout: vi.fn() },
+  authService: {
+    status: vi.fn(async () => ({ data: { registration: { available: false }, signIn: { available: false } } })),
+    captcha: vi.fn(async () => ({ data: { id: 'c-1', image: 'data:image/svg+xml;base64,', expiresInSeconds: 300 } })),
+    logout: vi.fn(),
+  },
   tokenStore: { get: () => null, set: () => {}, hasHint: () => false, subscribe: () => {} },
   refreshSession: vi.fn(() => Promise.reject(new Error('none'))),
   meService: {},
@@ -22,19 +26,22 @@ afterEach(() => { expect(consoleError.mock.calls.map((c) => String(c[0]))).toEqu
 
 const at = (path) => render(<MemoryRouter initialEntries={[path]}><AuthProvider><AppRoutes /></AuthProvider></MemoryRouter>);
 
-test('/verify-email renders Page not found', async () => {
-  at('/verify-email?token=abc');
-  expect(await screen.findByText('Page not found')).toBeTruthy();
+test('/verify-email renders the code page with the email and code from the link', async () => {
+  at('/verify-email?email=asha%40example.com&code=042917');
+  expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeTruthy();
+  expect(screen.getByLabelText(/Email address/).value).toBe('asha@example.com');
+  expect(screen.getByLabelText(/Verification code/).value).toBe('042917');
+  expect(screen.getByRole('button', { name: 'Send a new code' })).toBeTruthy();
 });
 
-test('/register still renders the four-field form', async () => {
+test('/register renders the four fields plus the security check', async () => {
   at('/register');
   expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeTruthy();
-  expect([...document.querySelectorAll('main form input')].map((i) => i.name)).toEqual(['fullName', 'email', 'password', 'confirmPassword']);
+  expect([...document.querySelectorAll('main form input')].map((i) => i.name)).toEqual(['fullName', 'email', 'password', 'confirmPassword', 'captchaAnswer']);
 });
 
-test('PATHS no longer has verifyEmail', () => {
-  expect(PATHS.verifyEmail).toBeUndefined();
+test('PATHS.verifyEmail is the code page', () => {
+  expect(PATHS.verifyEmail).toBe('/verify-email');
 });
 
 test('/login renders without console errors and offers Create an account', async () => {

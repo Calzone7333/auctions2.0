@@ -3,6 +3,7 @@ export const ADMIN_BASE = '/admin';
 
 export const ADMIN_PATHS = {
   login: '/admin/login',
+  setup: '/admin/setup',
   changePassword: '/admin/change-password',
   dashboard: '/admin/dashboard',
   auctions: '/admin/auctions',
@@ -12,6 +13,7 @@ export const ADMIN_PATHS = {
   media: '/admin/media',
   subscriptions: '/admin/subscriptions',
   payments: '/admin/payments',
+  pricing: '/admin/pricing',
   blogs: '/admin/blogs',
   blogNew: '/admin/blogs/new',
   blogEdit: (id = ':id') => `/admin/blogs/${id}/edit`,
@@ -46,6 +48,7 @@ export const ADMIN_NAV = [
     label: 'People & billing',
     items: [
       { to: ADMIN_PATHS.users, label: 'Users', icon: 'Users' },
+      { to: ADMIN_PATHS.pricing, label: 'Pricing plans', icon: 'BadgeIndianRupee' },
       { to: ADMIN_PATHS.subscriptions, label: 'Subscriptions', icon: 'Crown' },
       { to: ADMIN_PATHS.payments, label: 'Payments', icon: 'CreditCard' },
     ],
@@ -73,6 +76,6 @@ export const ADMIN_NAV = [
 
 /** Only same-site /admin/... paths are accepted as a post-login destination (no open redirects). */
 export const safeAdminNext = (v) =>
-  typeof v === 'string' && /^\/admin\/(?!login|change-password)[^\s\\]*$/.test(v) && !v.startsWith('//') ? v : ADMIN_PATHS.dashboard;
+  typeof v === 'string' && /^\/admin\/(?!login|setup|change-password)[^\s\\]*$/.test(v) && !v.startsWith('//') ? v : ADMIN_PATHS.dashboard;
 
 export const PAGE_SIZES = [25, 50, 100];

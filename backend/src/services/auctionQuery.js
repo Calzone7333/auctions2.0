@@ -32,12 +32,22 @@ const DEFAULT_SORT = { upcoming: 'date_asc', live: 'date_asc', past: 'date_desc'
 /** Sorts whose SQL contains `?` placeholders, and the values for them. */
 const SORT_PARAMS = { relevance: (now) => [now, now] };
 
+/** Filters that would tell something about a finished auction's price or dates. */
+export const filtersPastInfo = (f) => [f.minPrice, f.maxPrice, f.from, f.to].some((v) => v != null);
+/** The reserve price as someone without Premium may know it: NULL once the auction is finished. */
+export function publicPriceSql(now) {
+  const p = statusSql('past', now);
+  return { sql: `(CASE WHEN ${p.sql} THEN NULL ELSE reserve_price END)`, params: p.params };
+}
+
 export const resolveSort = (f) => f.sort ?? DEFAULT_SORT[f.status] ?? 'newest';
 
 /**
  * @param f   validated filters (listQuerySchema output)
- * @param ctx { now, cityVariants?: string[], placeholders?: string[], mediaConfigured?: boolean }
+ * @param ctx { now, cityVariants?: string[], placeholders?: string[], mediaConfigured?: boolean, publicOnly?: boolean }
  *            cityVariants = raw DB spellings for f.city; placeholders = image paths treated as "no photo"
+ *            publicOnly = the caller has no Premium: a finished auction's price and dates, and the full address, are
+ *            Premium, so they can't be found out by filtering, sorting or searching either.
  * @returns { where, params, orderBy, orderParams } (orderParams go after params, before LIMIT/OFFSET)
  */
 export function buildListQuery(f, ctx) {
@@ -48,8 +58,12 @@ export function buildListQuery(f, ctx) {
   const st = statusSql(f.status, ctx.now);
   if (st) add(st.sql, ...st.params);
 
+  const finished = statusSql('past', ctx.now);
+  // Price and date filters then apply to auctions that aren't finished; finished ones don't match any.
+  if (ctx.publicOnly && filtersPastInfo(f)) add(`COALESCE(${finished.sql}, 0) = 0`, ...finished.params);
+
   if (f.q) {
-    add("CONCAT_WS(' ', title, locality, location, city_name, property_type, bank_name, property_id) LIKE ?", `%${escapeLike(f.q)}%`);
+    add(`CONCAT_WS(' ', title, locality, ${ctx.publicOnly ? '' : 'location, '}city_name, property_type, bank_name, property_id) LIKE ?`, `%${escapeLike(f.q)}%`);
   }
   if (f.category) {
     const c = categorySql();
@@ -77,5 +91,9 @@ export function buildListQuery(f, ctx) {
   }
 
   const sort = resolveSort(f);
+  if (ctx.publicOnly && (sort === 'price_asc' || sort === 'price_desc')) {
+    const p = publicPriceSql(ctx.now); // finished auctions come last, in no order that says anything about their price
+    return { where: where.join(' AND '), params, orderBy: `${p.sql} IS NULL, ${p.sql} ${sort === 'price_asc' ? 'ASC' : 'DESC'}, id DESC`, orderParams: [...p.params, ...p.params] };
+  }
   return { where: where.join(' AND '), params, orderBy: SORT_SQL[sort], orderParams: SORT_PARAMS[sort]?.(ctx.now) ?? [] };
 }

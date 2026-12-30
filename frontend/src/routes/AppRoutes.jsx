@@ -24,9 +24,12 @@ const PropertyHub = lazy(() => import('@/pages/PropertyHub'));
 const MachineryVehicles = lazy(() => import('@/pages/MachineryVehicles'));
 const Gold = lazy(() => import('@/pages/Gold'));
 const Pricing = lazy(() => import('@/pages/Pricing'));
+const Checkout = lazy(() => import('@/pages/Checkout'));
+const PaymentResult = lazy(() => import('@/pages/PaymentResult'));
 const Login = lazy(() => import('@/pages/Login'));
 const Register = lazy(() => import('@/pages/Register'));
 const ForgotPassword = lazy(() => import('@/pages/ForgotPassword'));
+const VerifyEmail = lazy(() => import('@/pages/VerifyEmail'));
 const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const Overview = lazy(() => import('@/pages/dashboard/Overview'));
 const Profile = lazy(() => import('@/pages/dashboard/Profile'));
@@ -56,6 +59,8 @@ export default function AppRoutes() {
         <Route path="machinery-vehicles/:group" element={<MachineryVehicles />} />
         <Route path="gold" element={<Gold />} />
         <Route path="pricing" element={<Pricing />} />
+        <Route path="checkout/:planId" element={<Checkout />} />
+        <Route path="payment/result" element={<PaymentResult />} />
         <Route path="properties/:id" element={<PropertyDetails />} />
         <Route path="categories" element={<Categories />} />
         <Route path="banks" element={<Banks />} />
@@ -71,6 +76,7 @@ export default function AppRoutes() {
         <Route element={<AuthLayout />}>
           <Route path="login" element={<Login />} />
           <Route path="register" element={<Register />} />
+          <Route path="verify-email" element={<VerifyEmail />} />
           <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="reset-password" element={<ResetPassword />} />
         </Route>

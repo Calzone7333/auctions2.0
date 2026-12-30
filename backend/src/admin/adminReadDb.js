@@ -10,7 +10,7 @@
  * Configured but unsafe or unreachable → those pages answer 503 ADMIN_DATA_UNAVAILABLE; everything else is unaffected.
  *
  * Safety, checked before the first query and every 60 s:
- *   - never hado, root, or any account another AuctionHub pool uses (DB_USER, DB_WRITE_USER, AUTH_DB_USER, ADMIN_DB_USER);
+ *   - never hado, root, or any account another AuctionHub pool uses (DB_USER, DB_WRITE_USER, AUTH_DB_USER, ADMIN_DB_USER, PAY_DB_USER);
  *   - TLS or the pinned server key (config/dbTransport.js); allowPublicKeyRetrieval is always false;
  *   - SHOW GRANTS must contain only USAGE plus column-level SELECT within ALLOWED_COLUMNS;
  *   - every connection runs SET SESSION TRANSACTION READ ONLY.
@@ -20,12 +20,16 @@ import { memoizeTtl } from '../utils/cache.js';
 import { readDbTransport, transportConfigured, transportOptions } from '../config/dbTransport.js';
 import { ApiError } from '../utils/ApiError.js';
 
-/** Exactly the columns the admin insight queries read (src/admin/admin.insights.js). */
+/** Exactly the columns the admin insight queries read (src/admin/admin.insights.js, admin.purchases.js). */
 export const ALLOWED_COLUMNS = Object.freeze({
   users: ['id', 'account_type', 'plan_expiry_date'],
   payments: ['id', 'amount', 'currency', 'status', 'description', 'created_at', 'order_id', 'payment_id', 'user_id'],
   user_saved_auctions: ['user_id', 'auction_id'],
   auctions: ['id', 'title', 'property_type', 'city_name', 'bank_name', 'is_active'],
+  // This site's own payment tables, after migrations 004 and 007 (admin.purchases.js).
+  auctionhub_payment_orders: ['id', 'receipt', 'user_id', 'plan_name', 'duration_months', 'amount_paise', 'currency', 'mode', 'status', 'razorpay_order_id', 'razorpay_payment_id',
+    'confirmed_by', 'failure_code', 'paid_at', 'access_starts_at', 'access_ends_at', 'refunded_paise', 'refunded_at', 'created_at'],
+  auctionhub_payment_events: ['id', 'event_type', 'mode', 'razorpay_order_id', 'razorpay_payment_id', 'outcome', 'received_at'],
 });
 const FORBIDDEN_USERS = new Set(['hado', 'root', 'debian-sys-maint']);
 const int = (v, d) => (Number.isInteger(Number(v)) && String(v).trim() !== '' ? Number(v) : d);
@@ -46,7 +50,7 @@ export function readAdminReadConfig(e = process.env) {
   if (!cfg.configured) return { ...cfg, problems };
   if (!cfg.password) problems.push('ADMIN_READ_DB_PASSWORD is not set');
   if (FORBIDDEN_USERS.has(user.toLowerCase())) problems.push(`"${user}" may not be used for admin account-data reads`);
-  for (const k of ['DB_USER', 'DB_WRITE_USER', 'AUTH_DB_USER', 'ADMIN_DB_USER']) {
+  for (const k of ['DB_USER', 'DB_WRITE_USER', 'AUTH_DB_USER', 'ADMIN_DB_USER', 'PAY_DB_USER']) {
     if (t(e[k]) && t(e[k]) === user) problems.push(`must be a different account from ${k}`);
   }
   if (!cfg.host || !cfg.database) problems.push('the database host and name are not set');

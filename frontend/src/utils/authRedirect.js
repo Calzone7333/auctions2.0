@@ -25,5 +25,20 @@ export function loginLocation({ next, email, registered = false } = {}) {
   return { to, state };
 }
 
+/**
+ * The auction someone was reading when they went to buy Premium, so the payment result can take them back to it.
+ * Kept for the tab only (sessionStorage); it holds the page's address and title, nothing locked.
+ */
+export const UNLOCK_KEY = 'ah_unlock_auction';
+export const rememberAuction = (path, title) => { try { sessionStorage.setItem(UNLOCK_KEY, JSON.stringify({ path, title })); } catch { /* storage blocked */ } };
+export const clearAuction = () => { try { sessionStorage.removeItem(UNLOCK_KEY); } catch { /* storage blocked */ } };
+/** → { path, title } or null. Only an auction page of this site is accepted. */
+export function rememberedAuction() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(UNLOCK_KEY));
+    return v && safeNextParam(v.path) && /^[A-Za-z0-9_-]{1,64}$/.test(v.path.slice(PATHS.property('').length)) && v.path.startsWith(PATHS.property('')) ? { path: v.path, title: typeof v.title === 'string' ? v.title.slice(0, 200) : '' } : null;
+  } catch { return null; }
+}
+
 /** Register link that keeps the return destination. */
 export const registerPath = (next) => (next ? `${PATHS.register}?next=${encodeURIComponent(next)}` : PATHS.register);

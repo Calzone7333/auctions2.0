@@ -20,6 +20,10 @@ export function parseArgs(argv) {
     else if (a === '--role') out.role = String(argv[++i] ?? '').toUpperCase();
     else if (a === '--activate') out.activate = true;
     else if (a === '--execute') out.execute = true;
+    else if (a === '--reset-password' || a === '--unlock') {
+      if (out.action) throw new Error('Use only one of --reset-password and --unlock.');
+      out.action = a === '--unlock' ? 'unlock' : 'reset-password';
+    }
     else if (a === '--help' || a === '-h') out.help = true;
     else throw new Error(`Unknown option: ${a}`);
   }
@@ -71,4 +75,40 @@ export async function runProvisioning({ plan, repo, checkPrerequisites, execute 
   if (await repo.findByEmail(plan.record.email)) throw new Error('An admin account with this email already exists.');
   const id = await repo.insertAdmin(plan.record);
   return { executed: true, id, missing: [] };
+}
+
+/**
+ * Recovery for an EXISTING admin account, from the server's command line only (scripts/provision-admin.js):
+ *   reset-password → a new random temporary password (shown once on the operator's terminal), must be changed at the next
+ *                    sign-in; also clears any lock and ends every session. Role and status are not changed.
+ *   unlock         → clears the failure count and the lock; the password and sessions are unchanged.
+ * There is deliberately no HTTP route, page or e-mail flow for either. Same rules as creating an account: dry run unless
+ * execute, and nothing is written unless every admin sign-in prerequisite passes.
+ * → { executed, missing, admin: { id, email, role, status, locked, failedLoginCount }, secrets?, note? }
+ */
+export async function runRecovery({ action, email, repo, checkPrerequisites, execute, cfg }) {
+  if (action !== 'reset-password' && action !== 'unlock') throw new Error('Unknown recovery action.');
+  const e = adminEmailField.safeParse(email ?? '');
+  if (!e.success) throw new Error('A valid --email is required.');
+  const missing = await checkPrerequisites();
+  if (missing.length) return { executed: false, missing };
+  const found = await repo.findByEmail(e.data);
+  if (!found) throw new Error('No admin account has this email.');
+  const admin = {
+    id: found.id, email: found.email, role: found.role, status: found.status,
+    locked: found.locked, failedLoginCount: found.failedLoginCount,
+  };
+  if (action === 'unlock' && !found.locked && found.failedLoginCount === 0) {
+    return { executed: false, missing: [], admin, note: 'The account is not locked and has no failed attempts; nothing to do.' };
+  }
+  if (!execute) return { executed: false, missing: [], admin };
+  if (action === 'unlock') {
+    if (!(await repo.unlock(found.id))) throw new Error('The account could not be updated.');
+    return { executed: true, missing: [], admin };
+  }
+  const tempPassword = temporaryPassword();
+  if (!(await repo.resetPassword(found.id, await hashPassword(tempPassword, cfg.bcryptCost)))) {
+    throw new Error('The account could not be updated.');
+  }
+  return { executed: true, missing: [], admin, secrets: { tempPassword } };
 }

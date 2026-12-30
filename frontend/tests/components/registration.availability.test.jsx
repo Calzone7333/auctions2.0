@@ -4,22 +4,29 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-const h = vi.hoisted(() => ({ status: vi.fn(), register: vi.fn() }));
+const h = vi.hoisted(() => ({ status: vi.fn(), register: vi.fn(), captcha: vi.fn() }));
 vi.mock('@/services/authService', () => ({
-  authService: { status: h.status, register: h.register, login: vi.fn(), logout: vi.fn() },
+  authService: { status: h.status, register: h.register, captcha: h.captcha, login: vi.fn(), logout: vi.fn() },
   tokenStore: { get: () => null, set: () => {}, hasHint: () => false, subscribe: () => {} },
   refreshSession: vi.fn(() => Promise.reject(new Error('none'))),
   meService: {}, contactService: {},
 }));
 const { default: Register, UNAVAILABLE_MESSAGE, STATUS_ERROR_MESSAGE, STATUS_RECHECK_MS, registrationAvailability } = await import('@/pages/Register');
 const { resetAuthStatusCache } = await import('@/hooks/useAuthStatus');
+// Typing a whole form with user-event can pass 5 s under a full parallel run.
+vi.setConfig({ testTimeout: 20_000 });
 
 const status = (available) => ({ data: { registration: { available }, signIn: { available }, passwordReset: { available: false } } });
 const renderPage = () => render(<MemoryRouter><Register /></MemoryRouter>);
 const fields = () => ['fullName', 'email', 'password', 'confirmPassword'].map((n) => document.querySelector(`input[name=${n}]`));
 const submit = () => screen.getByRole('button', { name: /create account/i });
 
-beforeEach(() => { h.status.mockReset(); h.register.mockReset(); resetAuthStatusCache(); });
+beforeEach(() => {
+  h.status.mockReset(); h.register.mockReset(); resetAuthStatusCache();
+  h.captcha.mockReset().mockResolvedValue({ data: { id: 'c-1', image: 'data:image/svg+xml;base64,', expiresInSeconds: 300 } });
+});
+/** The security picture's answer (checked by the server; mocked here). */
+const typeCaptcha = async (user) => user.type(await screen.findByLabelText(/Characters in the picture/), 'Ab3dEf');
 // Inside a disabled <fieldset> an input's own .disabled stays false; :disabled is what the browser applies.
 const isDisabled = (el) => el.matches(':disabled');
 const WAIT = { timeout: 4000 };
@@ -48,9 +55,11 @@ test('available: no message, fields enabled, submit works once valid', async () 
   const [name, email, pw, confirm] = fields();
   await user.type(name, 'Meera Iyer'); await user.type(email, 'meera.iyer@example.com');
   await user.type(pw, 'Coastal-Wind-77'); await user.type(confirm, 'Coastal-Wind-77');
+  await typeCaptcha(user);
   expect(submit().disabled).toBe(false);
   await user.click(submit());
-  expect(h.register).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(h.register).toHaveBeenCalledTimes(1));
+  expect(h.register.mock.calls[0][0]).toMatchObject({ captchaId: 'c-1', captchaAnswer: 'Ab3dEf' });
 });
 
 test('while the status is loading the form is closed', async () => {
@@ -162,7 +171,27 @@ test('switched off after the page loaded: a 503 REGISTRATION_UNAVAILABLE closes 
   const [name, email, pw, confirm] = fields();
   await user.type(name, 'Meera Iyer'); await user.type(email, 'meera.iyer@example.com');
   await user.type(pw, 'Coastal-Wind-77'); await user.type(confirm, 'Coastal-Wind-77');
+  await typeCaptcha(user);
   await user.click(submit());
-  expect(await screen.findByTestId('registration-unavailable')).toBeTruthy();
+  expect(await screen.findByTestId('registration-unavailable', undefined, WAIT)).toBeTruthy();
   for (const f of fields()) expect(isDisabled(f)).toBe(true);
+});
+
+test('visitors never see the technical setup list in a production build; developers do in a development build', async () => {
+  const waitingFor = ['shared-account approval from the owner (AUTH_SHARED_ACCOUNTS_APPROVED)', 'a session signing secret (JWT_ACCESS_SECRET)'];
+  const closed = { data: { registration: { available: false, waitingFor }, signIn: { available: false, waitingFor }, passwordReset: { available: false } } };
+  try {
+    vi.stubEnv('DEV', false);
+    h.status.mockResolvedValue(closed);
+    const { unmount } = renderPage();
+    expect(await screen.findByTestId('registration-unavailable')).toHaveProperty('textContent', UNAVAILABLE_MESSAGE);
+    expect(screen.queryByText(/development details/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/AUTH_SHARED_ACCOUNTS_APPROVED|JWT_ACCESS_SECRET/);
+    unmount();
+  } finally { vi.unstubAllEnvs(); }
+  resetAuthStatusCache();
+  h.status.mockResolvedValue(closed);
+  renderPage();
+  expect(await screen.findByText(/development details/)).toBeTruthy();
+  expect(document.body.textContent).toMatch(/AUTH_SHARED_ACCOUNTS_APPROVED/);
 });

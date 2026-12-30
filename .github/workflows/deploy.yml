@@ -1,14 +1,17 @@
-# AuctionHub (auctions2.0) – CI and deployment
+# Madras Auction (auctions2.0) – CI and deployment
 #
-# Every push / pull request to main: frontend tests + build, backend tests (no server is contacted).
-# Deployment happens only when the repository variable DEPLOY_ENABLED is "true" (or as a dry run
-# started by hand). It deploys only the part(s) whose files differ from what the server runs:
-#   frontend → /var/www/auctions2.0 (built files only; nothing there is deleted)
-#   backend  → /home/prakash/apps/auctions2.0/releases/<id>, switched via the "current" symlink,
-#              then ONLY the PM2 process named by the PM2_APP_NAME variable is restarted.
-# This workflow never runs SQL or migrations, never touches the database, never uses sudo, never
-# edits the server .env, Apache, SSL, DNS, or other PM2 processes or sites.
-# Setup and safe test procedure: deploy/README.md
+# Pull request to main:     frontend tests + build, backend tests + package. No server is contacted.
+# Push to any other branch: this workflow does not run.
+# Push / merge to main:     the same tests. Deploys ONLY when the repository variable DEPLOY_ENABLED is "true".
+# Manual run (on main):     a dry run by default (server checks only, changes nothing). A real deploy needs
+#                           dry_run switched off AND DEPLOY_ENABLED = "true".
+# Only the part(s) whose files differ from what the server runs are deployed, after every test has passed:
+#   frontend → the web root (built files; the old ones are backed up, nothing is deleted)
+#   backend  → the backend folder the PM2 process "auctions2.0" runs from (deploy/remote-backend.sh), then ONLY
+#              that process is restarted, health-checked, and rolled back if it does not come up healthy.
+# Extra stop: DEPLOY_PAUSED = "true" also blocks every deploy and dry run.
+# This workflow never runs SQL or migrations, never touches the database, never uses sudo, never edits the
+# server .env, Apache, SSL, DNS, or other PM2 processes or sites. Setup: deploy/README.md
 
 name: CI and deploy
 
@@ -28,10 +31,6 @@ on:
         description: "Dry run: connect and run every server check, change nothing"
         type: boolean
         default: true
-      backend_bootstrap:
-        description: "First backend release only: create current/ without touching PM2 (refused if current/ exists)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -46,7 +45,9 @@ env:
   NODE_VERSION: "22"
   APP_ROOT: /home/prakash/apps/auctions2.0
   WEB_ROOT: /var/www/auctions2.0
-  BACKEND_PORT: "5001"
+  PM2_APP_NAME: auctions2.0  # the existing process; it is restarted, never created or renamed
+  BACKEND_PORT: "5001"       # the existing port; a deploy is refused if the server uses another one
+  PUBLIC_URL: ${{ vars.PUBLIC_URL || 'https://madrasauction.com' }}  # checked after every deploy
 
 jobs:
   frontend-ci:
@@ -131,17 +132,17 @@ jobs:
   plan:
     name: Plan deployment
     needs: [frontend-ci, backend-ci]
-    # Never for pull requests. Real deploys need DEPLOY_ENABLED=true; a manual dry run is always allowed.
+    # Main only, never pull requests. Real deploys need DEPLOY_ENABLED = "true"; without it only a manual dry run goes on.
     if: >-
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      (vars.DEPLOY_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run))
+      github.ref == 'refs/heads/main' && vars.DEPLOY_PAUSED != 'true' &&
+      ((github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.dry_run || vars.DEPLOY_ENABLED == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       frontend: ${{ steps.decide.outputs.frontend }}
       backend: ${{ steps.decide.outputs.backend }}
       dry_run: ${{ steps.decide.outputs.dry_run }}
-      bootstrap: ${{ steps.decide.outputs.bootstrap }}
       release_id: ${{ steps.decide.outputs.release_id }}
     steps:
       - uses: actions/checkout@v5
@@ -161,16 +162,15 @@ jobs:
           EVENT: ${{ github.event_name }}
           TARGET: ${{ inputs.target || 'changed' }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
-          INPUT_BOOTSTRAP: ${{ inputs.backend_bootstrap }}
           DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
-          PM2_APP_NAME: ${{ vars.PM2_APP_NAME }}
         run: |
           set -euo pipefail
-          dry_run=false
-          if [ "$EVENT" = workflow_dispatch ] && [ "$INPUT_DRY_RUN" = true ]; then dry_run=true; fi
-          if [ "$DEPLOY_ENABLED" != true ]; then dry_run=true; echo "DEPLOY_ENABLED is not 'true': dry run only."; fi
-          bootstrap=false
-          if [ "$EVENT" = workflow_dispatch ] && [ "$INPUT_BOOTSTRAP" = true ]; then bootstrap=true; fi
+          # A dry run unless everything needed for a real deploy is exactly right.
+          dry_run=true
+          if [ "$DEPLOY_ENABLED" = true ]; then
+            if [ "$EVENT" = push ]; then dry_run=false; fi
+            if [ "$EVENT" = workflow_dispatch ] && [ "$INPUT_DRY_RUN" = false ]; then dry_run=false; fi
+          fi
 
           # Commits the server currently runs (written only after a successful deploy). Read-only.
           state=$(ssh prod "cat '$APP_ROOT/state/frontend.sha' 2>/dev/null || true; echo '|'; cat '$APP_ROOT/state/backend.sha' 2>/dev/null || true")
@@ -198,23 +198,18 @@ jobs:
               ;;
             *) echo "::error::Unknown target '$TARGET'"; exit 1 ;;
           esac
-          if [ "$bootstrap" = true ]; then backend=true; fi
-
-          if [ "$backend" = true ] && [ "$bootstrap" != true ] && ! [[ "$PM2_APP_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
-            echo "::error::Repository variable PM2_APP_NAME is missing or invalid. Set it to the AuctionHub PM2 process name (deploy/README.md)."
-            exit 1
-          fi
 
           release_id="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
           {
             echo "frontend=$frontend"; echo "backend=$backend"; echo "dry_run=$dry_run"
-            echo "bootstrap=$bootstrap"; echo "release_id=$release_id"
+            echo "release_id=$release_id"
           } >> "$GITHUB_OUTPUT"
           {
             echo "### Deployment plan"
             echo "| | |"; echo "|---|---|"
             echo "| Frontend | $frontend |"; echo "| Backend | $backend |"
-            echo "| Dry run | $dry_run |"; echo "| Backend bootstrap | $bootstrap |"
+            echo "| Dry run | $dry_run |"
+            echo "| PM2 process | \`$PM2_APP_NAME\` |"
             echo "| Release id | \`$release_id\` |"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Remove SSH key
@@ -222,7 +217,7 @@ jobs:
         run: rm -f ~/.ssh/deploy_key
 
   deploy-frontend:
-    name: Deploy frontend${{ needs.plan.outputs.dry_run == 'true' && ' (dry run)' || '' }}
+    name: Deploy frontend${{ needs.plan.outputs.dry_run != 'false' && ' (dry run)' || '' }}
     needs: plan
     if: needs.plan.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -260,24 +255,24 @@ jobs:
         if: steps.guard.outputs.skip != 'true'
         run: ssh prod "APP_ROOT='$APP_ROOT' WEB_ROOT='$WEB_ROOT' bash -s -- check" < deploy/remote-frontend.sh
       - name: Upload build
-        if: steps.guard.outputs.skip != 'true' && env.DRY_RUN != 'true'
+        if: steps.guard.outputs.skip != 'true' && env.DRY_RUN == 'false' && vars.DEPLOY_ENABLED == 'true'
         run: |
           set -euo pipefail
           ssh prod "mkdir -p '$APP_ROOT/incoming' && chmod 700 '$APP_ROOT/incoming'"
           scp -q frontend-dist.tar.gz "prod:$APP_ROOT/incoming/frontend-$RELEASE_ID.tar.gz"
       - name: Deploy
-        if: steps.guard.outputs.skip != 'true' && env.DRY_RUN != 'true'
+        if: steps.guard.outputs.skip != 'true' && env.DRY_RUN == 'false' && vars.DEPLOY_ENABLED == 'true'
         run: |
           set -euo pipefail
           sum=$(sha256sum frontend-dist.tar.gz | cut -d' ' -f1)
           ssh prod "APP_ROOT='$APP_ROOT' WEB_ROOT='$WEB_ROOT' RELEASE_ID='$RELEASE_ID' COMMIT_SHA='$GITHUB_SHA' TARBALL_SHA256='$sum' bash -s -- deploy" < deploy/remote-frontend.sh
-          echo "Frontend $GITHUB_SHA deployed to $WEB_ROOT (release $RELEASE_ID)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Frontend $GITHUB_SHA deployed (release $RELEASE_ID)." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove SSH key
         if: always()
         run: rm -f ~/.ssh/deploy_key
 
   deploy-backend:
-    name: Deploy backend${{ needs.plan.outputs.dry_run == 'true' && ' (dry run)' || '' }}
+    name: Deploy backend${{ needs.plan.outputs.dry_run != 'false' && ' (dry run)' || '' }}
     needs: plan
     if: needs.plan.outputs.backend == 'true'
     runs-on: ubuntu-latest
@@ -285,9 +280,7 @@ jobs:
     environment: production
     env:
       DRY_RUN: ${{ needs.plan.outputs.dry_run }}
-      BOOTSTRAP: ${{ needs.plan.outputs.bootstrap }}
       RELEASE_ID: ${{ needs.plan.outputs.release_id }}
-      PM2_APP_NAME: ${{ vars.PM2_APP_NAME }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -315,20 +308,103 @@ jobs:
           fi
       - name: Server checks (read-only)
         if: steps.guard.outputs.skip != 'true'
-        run: ssh prod "APP_ROOT='$APP_ROOT' PM2_APP_NAME='$PM2_APP_NAME' BACKEND_PORT='$BACKEND_PORT' BOOTSTRAP='$BOOTSTRAP' bash -s -- check" < deploy/remote-backend.sh
+        run: ssh prod "APP_ROOT='$APP_ROOT' PM2_APP_NAME='$PM2_APP_NAME' BACKEND_PORT='$BACKEND_PORT' bash -s -- check" < deploy/remote-backend.sh
       - name: Upload release
-        if: steps.guard.outputs.skip != 'true' && env.DRY_RUN != 'true'
+        if: steps.guard.outputs.skip != 'true' && env.DRY_RUN == 'false' && vars.DEPLOY_ENABLED == 'true'
         run: |
           set -euo pipefail
           ssh prod "mkdir -p '$APP_ROOT/incoming' && chmod 700 '$APP_ROOT/incoming'"
           scp -q backend-release.tar.gz "prod:$APP_ROOT/incoming/backend-$RELEASE_ID.tar.gz"
       - name: Deploy, restart this app's PM2 process, health check (auto-rollback on failure)
-        if: steps.guard.outputs.skip != 'true' && env.DRY_RUN != 'true'
+        if: steps.guard.outputs.skip != 'true' && env.DRY_RUN == 'false' && vars.DEPLOY_ENABLED == 'true'
         run: |
           set -euo pipefail
           sum=$(sha256sum backend-release.tar.gz | cut -d' ' -f1)
-          ssh prod "APP_ROOT='$APP_ROOT' PM2_APP_NAME='$PM2_APP_NAME' BACKEND_PORT='$BACKEND_PORT' BOOTSTRAP='$BOOTSTRAP' RELEASE_ID='$RELEASE_ID' COMMIT_SHA='$GITHUB_SHA' TARBALL_SHA256='$sum' bash -s -- deploy" < deploy/remote-backend.sh
-          echo "Backend $GITHUB_SHA deployed (release $RELEASE_ID, bootstrap=$BOOTSTRAP)." >> "$GITHUB_STEP_SUMMARY"
+          ssh prod "APP_ROOT='$APP_ROOT' PM2_APP_NAME='$PM2_APP_NAME' BACKEND_PORT='$BACKEND_PORT' RELEASE_ID='$RELEASE_ID' COMMIT_SHA='$GITHUB_SHA' TARBALL_SHA256='$sum' bash -s -- deploy" < deploy/remote-backend.sh
+          echo "Backend $GITHUB_SHA deployed (release $RELEASE_ID)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+  verify:
+    name: Post-deployment health check
+    needs: [plan, deploy-frontend, deploy-backend]
+    # Runs after a real deploy, unless a deploy job failed (that run is already red, with its own rollback).
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.dry_run == 'false' &&
+      needs.deploy-frontend.result != 'failure' && needs.deploy-backend.result != 'failure' &&
+      needs.deploy-frontend.result != 'cancelled' && needs.deploy-backend.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/ssh-setup
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          user: ${{ secrets.SSH_USER }}
+          private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+      - name: Backend health on the server (read-only)
+        run: ssh prod "APP_ROOT='$APP_ROOT' PM2_APP_NAME='$PM2_APP_NAME' BACKEND_PORT='$BACKEND_PORT' bash -s -- health" < deploy/remote-backend.sh
+      - name: Deployed commits
+        env:
+          FRONTEND_DEPLOYED: ${{ needs.deploy-frontend.result }}
+          BACKEND_DEPLOYED: ${{ needs.deploy-backend.result }}
+        run: |
+          set -euo pipefail
+          state=$(ssh prod "cat '$APP_ROOT/state/frontend.sha' 2>/dev/null || true; echo '|'; cat '$APP_ROOT/state/backend.sha' 2>/dev/null || true")
+          fe=$(printf '%s' "${state%%|*}" | tr -d '[:space:]'); be=$(printf '%s' "${state#*|}" | tr -d '[:space:]')
+          {
+            echo "### Deployment verification"
+            echo "| Part | Job | Server runs commit |"; echo "|---|---|---|"
+            echo "| Frontend | $FRONTEND_DEPLOYED | \`${fe:-none}\` |"
+            echo "| Backend | $BACKEND_DEPLOYED | \`${be:-none}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          # A part deployed in this run must now report this commit.
+          if [ "$FRONTEND_DEPLOYED" = success ] && [ "$fe" != "$GITHUB_SHA" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" "$fe" 2>/dev/null; then
+            echo "::error::Frontend state is '$fe', expected $GITHUB_SHA."; exit 1
+          fi
+          if [ "$BACKEND_DEPLOYED" = success ] && [ "$be" != "$GITHUB_SHA" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" "$be" 2>/dev/null; then
+            echo "::error::Backend state is '$be', expected $GITHUB_SHA."; exit 1
+          fi
+          echo "Server runs frontend ${fe:-none}, backend ${be:-none}."
+      - name: Public site (Apache → frontend, assets, API, read-only database)
+        run: |
+          set -euo pipefail
+          base=${PUBLIC_URL%/}
+          get() { curl -sS --retry 3 --retry-delay 5 --max-time 20 "$@"; }
+          # 1. The page itself, and every script/stylesheet it references.
+          get -o index.html -w '%{http_code}' "$base/" | grep -qx 200 || { echo "::error::$base/ did not answer 200"; exit 1; }
+          assets=$(grep -oE '(src|href)="/assets/[^"?#]+' index.html | sed -E 's/^(src|href)="//' | sort -u)
+          [ -n "$assets" ] || { echo "::error::$base/ has no /assets/ references: is it the Madras Auction build?"; exit 1; }
+          for a in $assets; do
+            code=$(get -o /dev/null -w '%{http_code}' "$base$a")
+            [ "$code" = 200 ] || { echo "::error::$base$a answered HTTP $code"; exit 1; }
+          done
+          # 2. The API through Apache's /api proxy: health, then a real (read-only) listing request.
+          health=$(get "$base/api/health")
+          node -e '
+            const b = JSON.parse(process.argv[1]).data ?? {};
+            const problems = [];
+            if (b.status !== "ok") problems.push(`status=${b.status}`);
+            if (b.database !== "up") problems.push(`database=${b.database}`);
+            if (b.readOnly !== true) problems.push("database sessions are NOT read-only");
+            console.log(`API: status=${b.status} database=${b.database} readOnly=${b.readOnly} media=${b.media}`);
+            if (problems.length) { console.log(`::error::${problems.join("; ")}`); process.exit(1); }
+            if (b.media !== "configured") console.log("::warning::MEDIA_BASE_URL is not set on the server: listing photos and documents are hidden (backend/.env.example).");
+          ' "$health"
+          list=$(get "$base/api/auctions?limit=1&status=all")
+          node -e 'const j = JSON.parse(process.argv[1]); if (j.success !== true || !Array.isArray(j.data)) process.exit(1); console.log(`Listings API OK (${j.meta?.total ?? "?"} listings).`)' "$list" \
+            || { echo "::error::$base/api/auctions did not return listings"; exit 1; }
+          {
+            echo "### Public site"
+            echo "- $base/ and its $(echo "$assets" | wc -w) asset files load."
+            echo "- /api/health ok, database up and read-only; /api/auctions returns listings."
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Remove SSH key
         if: always()
         run: rm -f ~/.ssh/deploy_key

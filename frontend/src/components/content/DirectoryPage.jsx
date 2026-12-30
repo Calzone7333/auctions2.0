@@ -48,13 +48,13 @@ export default function DirectoryPage({ kind, title, description, crumbs, icon: 
                 : `${formatCount(items.length)} ${noun.plural} with active listings`}
             </p>
             {loading ? (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="h-20" />)}</div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="h-20" />)}</div>
             ) : !items.length ? (
               <EmptyState icon={Icon} title={`No ${noun.plural} to show`} description="There are no active listings right now." />
             ) : !shown.length ? (
               <EmptyState icon={SearchX} title={`No ${noun.plural} match “${q.trim()}”`} description="Check the spelling or try part of the name." action={<Button variant="outline" onClick={() => setQ('')}>Clear search</Button>} />
             ) : (
-              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {shown.map((i) => (
                   <li key={i.value}>
                     <Link to={`/auctions?status=all&${param}=${encodeURIComponent(i.value)}`}

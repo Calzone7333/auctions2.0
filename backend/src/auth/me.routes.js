@@ -13,7 +13,9 @@ import { createSessionRepository } from './session.repository.js';
 import { getAuthPool } from './authDb.js';
 import { publicUser } from './session.service.js';
 import { auctionIdParamSchema, changePasswordSchema, pageQuerySchema, profileSchema, sessionIdParamSchema } from './auth.schemas.js';
-import { CARD_COLUMNS, nowIST, toCard } from '../utils/auctionMapper.js';
+import { env } from '../config/env.js';
+import { noticeIndex } from '../media/noticeIndex.js';
+import { CARD_COLUMNS, hidePastInfo, nowIST, toCard } from '../utils/auctionMapper.js';
 import { getPlaceholderImages } from '../services/auction.service.js';
 import { ok, noContent } from '../utils/response.js';
 
@@ -27,8 +29,10 @@ export { requireAuth };
 export function createMeRouter(overrides = {}) {
   const cfg = overrides.cfg ?? readAuthConfig();
   const sessions = overrides.sessionService ?? createDefaultSessionService(cfg, overrides);
-  const repo = overrides.sessionRepo ?? createSessionRepository(() => getAuthPool(cfg));
+  const repo = overrides.sessionRepo ?? createSessionRepository(() => getAuthPool(cfg), { legacyTimeZone: cfg.legacyTimeZone, paidModesFor: cfg.paidModesFor, otherPremiumVerified: cfg.otherPremiumVerified });
+  const premiumRequired = overrides.premiumRequired ?? env.premiumAccessRequired;
   const placeholders = overrides.getPlaceholders ?? getPlaceholderImages;
+  const noticeTest = overrides.noticeTest ?? noticeIndex.noticeTest;
   const csrf = requireCsrf(cfg.corsOrigins);
   // Writes to existing rows (profile, password, saved auctions) stay off: see features.js.
   const changes = requireAccountChanges(overrides.accountChangesEnabled ?? ACCOUNT_CHANGES_ENABLED);
@@ -66,9 +70,10 @@ export function createMeRouter(overrides = {}) {
   }));
   router.get('/saved-auctions', validate(pageQuerySchema), asyncHandler(async (req, res) => {
     const { page, limit } = req.valid.query;
-    const [{ rows, total }, ph] = await Promise.all([repo.listSavedAuctions(req.user.id, CARD_COLUMNS, limit, (page - 1) * limit), placeholders()]);
+    const [{ rows, total }, ph, isNotice] = await Promise.all([repo.listSavedAuctions(req.user.id, CARD_COLUMNS, limit, (page - 1) * limit), placeholders(), noticeTest()]);
     const now = nowIST();
-    ok(res, rows.map((r) => toCard(r, { now, placeholders: ph })),
+    const show = premiumRequired && req.user.accountType !== 'PREMIUM' ? hidePastInfo : (c) => c;
+    ok(res, rows.map((r) => show(toCard(r, { now, placeholders: ph, isNotice }))),
       { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) });
   }));
   router.put('/saved-auctions/:auctionId', changes, validate(auctionIdParamSchema, 'params'), asyncHandler(async (req, res) => {

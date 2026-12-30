@@ -9,6 +9,7 @@ import { AdminError, PageHeader, Panel, RefreshButton } from '../components/feed
 import { BarList, ChartCard, ColumnChart, StatCard } from '../components/charts';
 import { DataTable, DateRangeFilter, FilterBar, FilterSelect, TableFooter, nextSort } from '../components/data';
 import { PreviewActionButton } from '../components/preview';
+import Purchases from '../components/Purchases';
 import { downloadCsv, stamp, toCsv } from '../utils/csv';
 import { fillMonthSeries } from '../utils/months';
 
@@ -57,13 +58,17 @@ export default function Payments() {
 
   return (
     <>
-      <PageHeader title="Payments" description="Checkout orders recorded in the payments table. Read-only; customer names, emails and phone numbers are never loaded."
+      <PageHeader title="Payments" description="Purchases on this site, then the other application's orders. Read-only; customer names, emails and phone numbers are never loaded."
         actions={<>
           <RefreshButton onClick={reloadSum} loading={sumLoading && Boolean(sum)} />
           <PreviewActionButton icon={RotateCcw}>Refund</PreviewActionButton>
           <PreviewActionButton>Reconcile with gateway</PreviewActionButton>
         </>} />
 
+      <Purchases />
+
+      <h2 className="mt-10 mb-1 text-lg">The other application&apos;s orders</h2>
+      <p className="mb-3 text-sm text-slate-600">From the shared payments table. Not part of this site&apos;s revenue, and not accepted as Premium here.</p>
       {sumError ? <AdminError error={sumError} onRetry={reloadSum} /> : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -77,7 +82,7 @@ export default function Payments() {
           </div>
 
           {sum && sum.total > 0 && confirmed === 0 && (
-            <div role="note" className="mt-4 flex gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+            <div role="note" className="mt-4 flex gap-3 rounded-card border border-warning-600/30 bg-warning-50 p-4 text-sm text-brand-950">
               <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden />
               <p>
                 Every one of the {formatCount(sum.total)} orders is still in status <strong>&quot;{sum.byStatus.map((s) => s.status).join('", "')}&quot;</strong> and none has a gateway

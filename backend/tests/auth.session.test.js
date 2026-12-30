@@ -15,19 +15,38 @@ import { errorHandler } from '../src/middleware/errorHandler.js';
 const ORIGIN = 'http://localhost:5173';
 const PASSWORD = 'Harbour!Lights7';
 const cfg = readAuthConfig({ NODE_ENV: 'test', CORS_ORIGIN: ORIGIN, BCRYPT_COST: '10', JWT_ACCESS_SECRET: 'x'.repeat(48) });
+const CAPTCHA = { captchaId: '4f3c0d6e-8b9a-4c1d-9e2f-0a1b2c3d4e5f', captchaAnswer: 'GOOD' };
+/** Stands in for captcha.service.js (that service has its own tests): 'GOOD' passes, anything else fails. */
+const testCaptcha = () => ({ checks: 0, create: () => ({ id: CAPTCHA.captchaId, image: 'data:', expiresInSeconds: 300 }), verify(_id, a) { this.checks += 1; return a === 'GOOD'; } });
+const LOCK_MS = 15 * 60_000;
 const hash = await hashPassword(PASSWORD, 10);
 
 function memoryRepo() {
   const users = [
-    { id: 1, email: 'asha@example.com', passwordHash: hash, fullName: 'Asha R', phone: '+919876543210', role: 'USER', accountType: 'FREE', blocked: false, locked: false, emailVerified: true, createdAt: '2026-02-01' },
-    { id: 2, email: 'blocked@example.com', passwordHash: hash, fullName: 'B', role: 'USER', accountType: 'FREE', blocked: true, locked: false, emailVerified: true },
+    { id: 1, email: 'asha@example.com', passwordHash: hash, fullName: 'Asha R', phone: '+919876543210', role: 'USER', accountType: 'FREE', blocked: false, failedAttempt: 0, lockTime: null, emailVerified: true, createdAt: '2026-02-01' },
+    { id: 2, email: 'blocked@example.com', passwordHash: hash, fullName: 'B', role: 'USER', accountType: 'FREE', blocked: true, failedAttempt: 0, lockTime: null, emailVerified: true },
+    { id: 3, email: 'unverified@example.com', passwordHash: hash, fullName: 'U', role: 'USER', accountType: 'FREE', blocked: false, failedAttempt: 0, lockTime: null, emailVerified: false },
+    // Registered by Auctions2.0, email not verified: signs in like everyone else.
+    { id: 4, email: 'new.pending@example.com', passwordHash: hash, fullName: 'N', role: 'USER', accountType: 'FREE', blocked: false, failedAttempt: 0, lockTime: null, emailVerified: false, registeredHere: true },
+    { id: 5, email: 'new.verified@example.com', passwordHash: hash, fullName: 'V', role: 'USER', accountType: 'FREE', blocked: false, failedAttempt: 0, lockTime: null, emailVerified: true, registeredHere: true },
   ];
   const tokens = []; const saved = []; const resets = [];
   let seq = 0;
+  // Same rule as the SQL in session.repository.js: locked while lock_time + 15 minutes is in the future.
+  const clock = { now: Date.now() };
+  const view = (u) => u && ({ ...u, lockTimeSet: u.lockTime != null, locked: u.lockTime != null && u.lockTime + LOCK_MS > clock.now });
   return {
-    users, tokens, saved, resets,
-    findUserByEmail: async (e) => users.find((u) => u.email === e) ?? null,
-    findUserById: async (id) => users.find((u) => u.id === id) ?? null,
+    users, tokens, saved, resets, clock,
+    findUserByEmail: async (e) => view(users.find((u) => u.email === e)) ?? null,
+    findUserById: async (id) => view(users.find((u) => u.id === id)) ?? null,
+    recordFailedLogin: async (id) => {
+      const u = users.find((x) => x.id === id);
+      if (u.lockTime != null) return null;
+      u.failedAttempt += 1;
+      if (u.failedAttempt >= 5) u.lockTime = clock.now;
+      return { attempts: u.failedAttempt, locked: u.failedAttempt >= 5 };
+    },
+    clearFailedLogins: async (id) => { Object.assign(users.find((x) => x.id === id), { failedAttempt: 0, lockTime: null }); },
     phoneUsedByOther: async () => false,
     updateProfile: async (id, p) => Object.assign(users.find((u) => u.id === id), { fullName: p.fullName, ...(p.phone !== undefined ? { phone: `+91${p.phone}` } : {}) }),
     changePassword: async (id, h) => { users.find((u) => u.id === id).passwordHash = h; tokens.filter((t) => t.userId === id).forEach((t) => { t.revoked = true; }); },
@@ -71,13 +90,14 @@ function makeApp({ missing = [], resetMissing = [], mailFails = false, accountCh
     checkResetPrerequisites: async () => resetMissing,
     mailer: { sendPasswordResetEmail: async (m) => { if (mailFails) throw new Error('down'); mails.push(m); } },
   });
-  const common = { cfg, sessionService, sessionRepo: repo, checkPrerequisites: async () => missing, checkSessionPrerequisites: async () => missing, checkResetPrerequisites: async () => resetMissing, getPlaceholders: async () => new Set(), accountChangesEnabled };
+  const captcha = testCaptcha();
+  const common = { cfg, sessionService, sessionRepo: repo, captcha, checkPrerequisites: async () => missing, checkSessionPrerequisites: async () => missing, checkResetPrerequisites: async () => resetMissing, getPlaceholders: async () => new Set(), accountChangesEnabled };
   const app = express();
   app.use(express.json({ limit: '10kb' }));
   app.use('/api/auth', createAuthRouter(common));
   app.use('/api/me', createMeRouter(common));
   app.use(errorHandler);
-  return { app, repo, mails };
+  return { app, repo, mails, captcha };
 }
 
 async function csrf(app) {
@@ -90,7 +110,7 @@ async function post(app, path, body, { cookie = '' } = {}) {
   const c = await csrf(app);
   return request(app).post(path).set('Origin', ORIGIN).set('X-CSRF-Token', c.token).set('Cookie', [c.cookie, cookie].filter(Boolean).join('; ')).send(body);
 }
-const login = (app, body = {}) => post(app, '/api/auth/login', { email: 'Asha@Example.com', password: PASSWORD, ...body });
+const login = (app, body = {}) => post(app, '/api/auth/login', { email: 'Asha@Example.com', password: PASSWORD, ...CAPTCHA, ...body });
 
 describe('sign-in gate', () => {
   test('prerequisites missing → 503 AUTH_UNAVAILABLE, no user lookup', async () => {
@@ -131,18 +151,116 @@ describe('login', () => {
     assert.match((await login(app, { rememberMe: true })).headers['set-cookie'].find((c) => c.startsWith('ah_rt=')), /Max-Age=/);
   });
 
-  test('wrong password and unknown email give the same 401', async () => {
+  test('wrong password → 401 with the attempt count (as the other application); unknown email → 401 without', async () => {
     const { app } = makeApp();
     const a = await login(app, { password: 'Wrong!Pass99' });
     const b = await login(app, { email: 'nobody@example.com' });
     assert.equal(a.status, 401); assert.equal(b.status, 401);
-    assert.equal(a.body.message, b.body.message);
-    assert.equal(a.body.code, 'INVALID_CREDENTIALS');
+    assert.equal(a.body.code, 'INVALID_CREDENTIALS'); assert.equal(b.body.code, 'INVALID_CREDENTIALS');
+    assert.equal(a.body.message, 'Incorrect email or password. Attempt 1 of 5.');
+    assert.equal(b.body.message, 'Incorrect email or password.');
+  });
+
+  test('captcha is required: wrong answer → 400 CAPTCHA_INVALID before any lookup or counting', async () => {
+    const { app, repo } = makeApp();
+    const res = await login(app, { captchaAnswer: 'WRONG', password: 'Wrong!Pass99' });
+    assert.equal(res.status, 400); assert.equal(res.body.code, 'CAPTCHA_INVALID');
+    assert.equal(repo.users[0].failedAttempt, 0);
+    assert.equal((await login(app, { captchaId: undefined })).status, 400, 'no captcha at all');
+  });
+
+  test('lock-out as in the other application: the 5th wrong password locks for 15 minutes; the right one is then refused', async () => {
+    const { app, repo } = makeApp();
+    for (let i = 1; i <= 4; i += 1) {
+      const r = await login(app, { password: 'Wrong!Pass99' });
+      assert.equal(r.status, 401); assert.match(r.body.message, new RegExp(`Attempt ${i} of 5`));
+    }
+    const fifth = await login(app, { password: 'Wrong!Pass99' });
+    assert.equal(fifth.status, 403); assert.equal(fifth.body.code, 'ACCOUNT_LOCKED'); assert.match(fifth.body.message, /15 minutes/);
+    assert.ok(repo.users[0].lockTime != null);
+    const right = await login(app);
+    assert.equal(right.status, 403, 'locked even with the right password'); assert.equal(right.body.code, 'ACCOUNT_LOCKED');
+    assert.equal(rtFrom(right), undefined);
+    repo.clock.now += LOCK_MS - 1000;
+    assert.equal((await login(app)).status, 403, 'still locked just before 15 minutes');
+  });
+
+  test('after 15 minutes the lock is cleared and counting starts again from 1; a correct password resets the count', async () => {
+    const { app, repo } = makeApp();
+    Object.assign(repo.users[0], { failedAttempt: 5, lockTime: repo.clock.now - LOCK_MS - 1 });
+    const wrong = await login(app, { password: 'Wrong!Pass99' });
+    assert.equal(wrong.status, 401); assert.match(wrong.body.message, /Attempt 1 of 5/);
+    assert.equal(repo.users[0].lockTime, null);
+    assert.equal((await login(app)).status, 200);
+    assert.equal(repo.users[0].failedAttempt, 0);
+  });
+
+  test('a lock-out does not sign out sessions that are already open (only new sign-ins are refused)', async () => {
+    const { app, repo } = makeApp();
+    const ok = await login(app);
+    repo.users[0].lockTime = repo.clock.now;
+    const me = await request(app).get('/api/me/profile').set('Authorization', `Bearer ${ok.body.data.accessToken}`);
+    assert.equal(me.status, 200);
+    assert.equal((await post(app, '/api/auth/refresh', {}, { cookie: rtFrom(ok) })).status, 200);
+  });
+
+  test('an EXISTING (AuctionBank) account with is_email_verified=0 signs in: verification is never asked', async () => {
+    const { app, repo } = makeApp();
+    const res = await login(app, { email: 'unverified@example.com' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.user.emailVerified, false);
+    assert.equal(repo.tokens.length, 1);
+  });
+
+  test('a NEW Auctions2.0 registration that is still unverified signs in too (verification is optional)', async () => {
+    const { app, repo } = makeApp();
+    const res = await login(app, { email: 'new.pending@example.com' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.data.user.emailVerified, false);
+    assert.equal(repo.tokens.length, 1);
+  });
+
+  test('…with the right password only: a wrong one gets the ordinary 401 and counts toward the lock-out', async () => {
+    const { app, repo } = makeApp();
+    const res = await login(app, { email: 'new.pending@example.com', password: 'Wrong!Password1' });
+    assert.equal(res.status, 401); assert.equal(res.body.code, 'INVALID_CREDENTIALS');
+    assert.equal(repo.users[3].failedAttempt, 1);
+    // The right password then clears the count.
+    assert.equal((await login(app, { email: 'new.pending@example.com' })).status, 200);
+    assert.equal(repo.users[3].failedAttempt, 0);
+  });
+
+  test('a locked or blocked new registration is refused like any other account', async () => {
+    const { app, repo } = makeApp();
+    repo.users[3].lockTime = repo.clock.now;
+    assert.equal((await login(app, { email: 'new.pending@example.com' })).body.code, 'ACCOUNT_LOCKED');
+    repo.users[3].lockTime = null; repo.users[3].blocked = true;
+    assert.equal((await login(app, { email: 'new.pending@example.com' })).body.code, 'ACCOUNT_DISABLED');
+  });
+
+  test('a NEW Auctions2.0 registration that has verified signs in normally', async () => {
+    const { app, repo } = makeApp();
+    const res = await login(app, { email: 'new.verified@example.com' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.user.emailVerified, true);
+    // Verification done later (e.g. through the other application) is honoured too.
+    repo.users[3].emailVerified = true;
+    assert.equal((await login(app, { email: 'new.pending@example.com' })).status, 200);
+  });
+
+  test('a password changed in the other application ends the sign-in at the next refresh', async () => {
+    const { app, repo } = makeApp();
+    const rt = rtFrom(await login(app));
+    repo.users[0].passwordHash = await hashPassword('Changed!Elsewhere9', 10);
+    const res = await post(app, '/api/auth/refresh', {}, { cookie: rt });
+    assert.equal(res.status, 401); assert.equal(res.body.code, 'SESSION_REVOKED');
+    assert.ok(repo.tokens.every((t) => t.revoked && t.reason === 'password_changed'));
   });
 
   test('blocked account → 403 only with the right password', async () => {
     const { app } = makeApp();
-    assert.equal((await login(app, { email: 'blocked@example.com' })).status, 403);
+    const res = await login(app, { email: 'blocked@example.com' });
+    assert.equal(res.status, 403); assert.equal(res.body.code, 'ACCOUNT_DISABLED');
     assert.equal((await login(app, { email: 'blocked@example.com', password: 'nope' })).status, 401);
   });
 

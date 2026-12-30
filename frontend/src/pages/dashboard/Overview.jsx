@@ -7,6 +7,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { meService } from '@/services/authService';
 import { formatCount, formatDate } from '@/utils/format';
 import { Button, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import PaymentHistory from '@/components/pricing/PaymentHistory';
 import AuctionGrid from '@/components/auction/AuctionGrid';
 
 const QUICK = [
@@ -53,6 +54,8 @@ export default function Overview() {
             empty={<EmptyState icon={Heart} title="No saved properties yet" description="Tap the heart on any listing to keep it here." action={<Button to={PATHS.upcoming}>Browse upcoming auctions</Button>} />} />
         )}
       </section>
+
+      <PaymentHistory />
 
       <section>
         <h2 className="mb-4 text-lg">Your account</h2>

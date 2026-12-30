@@ -104,7 +104,7 @@ A write passes these checks, in this order:
 | Admin session | 401 |
 | Role ADMIN or SUPER_ADMIN | 403 `ADMIN_WRITE_FORBIDDEN` |
 | CSRF token and Origin | 403 |
-| `ADMIN_WRITES_APPROVED` | 503 `ADMIN_WRITES_DISABLED` |
+| `ADMIN_WRITES_APPROVED` (auctions, media, blogs) or `ADMIN_PRICING_WRITES_APPROVED` (pricing plans, SUPER_ADMIN only); neither opens the other | 503 `ADMIN_WRITES_DISABLED` / `PRICING_WRITES_DISABLED` |
 | Writer account passes `SHOW GRANTS` (`src/admin/writerDb.js`: never `hado`, no DELETE or DDL, only the 4 tables, TLS or pinned key) | 503 `ADMIN_WRITER_UNAVAILABLE` |
 | Write rate limit | 429 |
 | Strict schema: unknown or read-only fields are refused | 400 |
