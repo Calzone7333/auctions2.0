@@ -60,6 +60,10 @@ export const adminAuthService = {
   status: () => api.get('/admin/auth/status'),
   /** → { admin:{id,email,fullName,role}, mustChangePassword, expiresAt, absoluteExpiresAt } · 401 when signed out */
   session: () => api.get('/admin/auth/session'),
+  /** First Super Admin only. The key comes from the private setup link. → { open } */
+  setupStatus: (key) => api.get('/admin/auth/setup', { headers: { 'X-Admin-Setup-Key': key } }),
+  /** { fullName, email, password, confirmPassword } → { admin, nextStep: 'LOGIN' } · 403 ADMIN_SETUP_CLOSED once an admin exists */
+  setup: async (key, body) => api.post('/admin/auth/setup', body, { headers: { ...(await csrfHeaders()), 'X-Admin-Setup-Key': key } }),
   /** { email, password } → same shape as session, and sets the cookie */
   login: (body) => post('/login', body),
   /** Ends EVERY session of this admin (no per-device records). Never fails from the caller's point of view. */
@@ -97,6 +101,10 @@ export const adminService = {
   paymentSummary: () => get('/payments/summary'),
   /** Rows without customer name, email, phone or account id; order id cut to its last 4 characters. */
   payments: (params) => get('/payments', params),
+  /** Purchases on this site: { live, test } totals; rows with an account id only; Razorpay messages. */
+  purchaseSummary: () => get('/purchases/summary'),
+  purchases: (params) => get('/purchases', params),
+  purchaseEvents: (params) => get('/purchases/events', params),
   mediaSummary: () => get('/media/summary'),
   media: (params) => get('/media', params),
   /** Saved-auction counts and the most-saved auctions; never who saved them. */
@@ -118,4 +126,12 @@ export const adminService = {
   updateMedia: (id, kind, from, to) => write('patch', `/auctions/${encodeURIComponent(id)}/${kind}`, { from, to }),
   createBlog: (values) => write('post', '/blogs', values),
   updateBlog: (id, version, changes) => write('patch', `/blogs/${encodeURIComponent(id)}`, { version, changes }),
+
+  // Pricing plans (auctionhub_pricing_plans). Any admin may view; only SUPER_ADMIN may save (permission pricing:write).
+  /** → { configured, plans: [{ id, slug, name, description, priceInr, durationMonths, features[], badge, sortOrder, enabled, visible, version, updatedAt }] } */
+  pricingPlans: () => get('/pricing/plans'),
+  /** { slug, name, priceInr, durationMonths, description?, features?, badge?, sortOrder?, enabled?, visible? } → plan · 409 ADMIN_DUPLICATE_PLAN */
+  createPricingPlan: (values) => write('post', '/pricing/plans', values),
+  /** Partial edit → plan + changed[] · 409 ADMIN_EDIT_CONFLICT when someone saved first */
+  updatePricingPlan: (id, version, changes) => write('patch', `/pricing/plans/${encodeURIComponent(id)}`, { version, ...changes }),
 };

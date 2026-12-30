@@ -81,6 +81,17 @@ export const paymentListSchema = z.strictObject({
   order,
 }, unknownKeys).superRefine(rangeRefine);
 
+// ---- purchases on this site (admin.purchases.js) ----
+const mode = z.enum(['live', 'test']).optional();
+export const purchaseListSchema = z.strictObject({
+  page, limit: limit(100, 25), mode,
+  status: z.enum(['paid', 'refunded', 'attempt_failed', 'created', 'creating', 'create_failed']).optional(),
+}, unknownKeys);
+/** review=true → only events a person has to look at. */
+export const purchaseEventsSchema = z.strictObject({
+  page, limit: limit(100, 25), mode, review: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+}, unknownKeys);
+
 export const MEDIA_FILTERS = ['all', 'gallery', 'notices', 'noPhoto', 'noNotice', 'none'];
 export const mediaListSchema = z.strictObject({
   page,

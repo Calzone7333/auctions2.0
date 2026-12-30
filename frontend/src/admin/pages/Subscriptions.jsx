@@ -12,8 +12,8 @@ import { fillMonthSeries } from '../utils/months';
 export const PLAN_LABELS = { PREMIUM: 'Premium', FREE: 'Free', NOT_SET: 'Not set' };
 
 /**
- * Subscriptions, read-only (GET /api/admin/subscriptions). The database has no plan or subscription tables
- * (verified 25 Dec 2026): a "subscription" is users.account_type (FREE / PREMIUM / empty) plus users.plan_expiry_date.
+ * Subscriptions, read-only (GET /api/admin/subscriptions). These are the other application's
+ * plans; purchases made here are on the Payments page. A "subscription" is users.account_type (FREE / PREMIUM / empty) plus users.plan_expiry_date.
  * Counts only: no account is named or listed here.
  */
 export default function Subscriptions() {
@@ -24,7 +24,7 @@ export default function Subscriptions() {
 
   return (
     <>
-      <PageHeader title="Subscriptions" description="Plan status of customer accounts, from the account type and plan expiry date stored on each account. Counts only."
+      <PageHeader title="Subscriptions" description="Plan status stored on each account by the other application. Counts only. This site accepts it only for accounts a person has verified; purchases made here are on the Payments page."
         actions={<>
           <RefreshButton onClick={reload} loading={loading && Boolean(s)} />
           <PreviewActionButton icon={Plus}>New plan</PreviewActionButton>
@@ -75,7 +75,7 @@ export default function Subscriptions() {
               <ul className="space-y-2 text-sm text-slate-600">
                 <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />Plan: <code className="text-xs">users.account_type</code> (FREE, PREMIUM or empty).</li>
                 <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />Expiry: <code className="text-xs">users.plan_expiry_date</code>.</li>
-                <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />No plan, price or subscription-history table exists, so start dates, renewals and plan names can&apos;t be shown.</li>
+                <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />The other application keeps no plan history, so start dates, renewals and plan names can&apos;t be shown.</li>
               </ul>
               {s && <p className="mt-3 text-xs text-slate-400">As of {formatDateTime(s.asOf)}</p>}
             </Panel>

@@ -28,6 +28,11 @@ export default function Login() {
     <Card className="p-6 sm:p-8">
       <h1 className="text-2xl">Welcome back</h1>
       <p className="mt-1 text-sm text-slate-500">Log in to see full property details, your saved properties and your account.</p>
+      {state?.verified === true && (
+        <FormAlert tone="success" title="Email verified" className="mt-6">
+          Log in with {prefillEmail ? <strong className="break-all">{prefillEmail}</strong> : 'your email'} and your password.
+        </FormAlert>
+      )}
       {state?.registered === true && (
         <FormAlert tone="success" title="Account created" className="mt-6">
           Log in with {prefillEmail ? <strong className="break-all">{prefillEmail}</strong> : 'your email'} and the password you just chose.

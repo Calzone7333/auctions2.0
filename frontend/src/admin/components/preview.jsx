@@ -7,12 +7,12 @@ import { Badge, Button } from '@/components/ui';
  */
 export function DevPreviewBanner() {
   return (
-    <div role="status" className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-950 sm:px-6 lg:px-8">
+    <div role="status" className="border-b border-warning-600/30 bg-warning-50 px-4 py-2.5 text-sm text-brand-950 sm:px-6 lg:px-8">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <FlaskConical className="size-4 shrink-0" aria-hidden />
         <strong className="font-semibold">Development preview</strong>
         <span>No sign-in · read-only · this computer only · real database figures, no personal details.</span>
-        <span className="text-amber-900">Not available in production builds. Admin sign-in is unchanged.</span>
+        <span className="text-slate-700">Not available in production builds. Admin sign-in is unchanged.</span>
       </p>
     </div>
   );
@@ -27,11 +27,11 @@ export const PreviewBadge = ({ children = 'Preview only' }) => <Badge tone="warn
  */
 export function PreviewNotice({ title = 'Preview only: nothing is saved', children }) {
   return (
-    <div className="mb-6 flex gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+    <div className="mb-6 flex gap-3 rounded-card border border-warning-600/30 bg-warning-50 p-4 text-sm text-brand-950">
       <Construction className="mt-0.5 size-5 shrink-0" aria-hidden />
       <div>
         <p className="font-semibold">{title}</p>
-        <p className="mt-1 text-amber-900">
+        <p className="mt-1 text-slate-700">
           {children ?? 'This screen shows how the change will work. The admin panel is read-only: changes are coming after approval, and saving is switched off on the server.'}
         </p>
       </div>

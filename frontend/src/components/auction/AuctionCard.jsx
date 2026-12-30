@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { MapPin, CalendarClock, Landmark, ArrowUpRight } from 'lucide-react';
+import { Crown, MapPin, CalendarClock, Landmark, ArrowUpRight } from 'lucide-react';
 import { PATHS } from '@/config/site';
 import { displayCategory } from '@/config/taxonomy';
 import { cn, formatAuctionDate, formatINRCompact } from '@/utils/format';
@@ -17,7 +17,7 @@ export function daysUntil(iso, now = Date.now()) {
 
 /** Card for one auction from GET /api/auctions (list shape). Missing values show as "—", never invented. */
 export default function AuctionCard({ auction, showSave = true, className }) {
-  const { id, title, category, city, locality, bankName, reservePrice, emdAmount, auctionDate, auctionTimeKnown, status, image } = auction;
+  const { id, title, category, city, locality, bankName, reservePrice, emdAmount, auctionDate, auctionTimeKnown, status, image, pastLocked } = auction;
   const place = [locality, city].filter(Boolean).join(', ');
   const group = displayCategory(category);
   const days = status === 'upcoming' ? daysUntil(auctionDate) : null;
@@ -45,10 +45,13 @@ export default function AuctionCard({ auction, showSave = true, className }) {
         <ul className="mt-3 mb-5 space-y-1.5 text-sm text-slate-600">
           {place && <li className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" /><span className="line-clamp-1">{place}</span></li>}
           {bankName && <li className="flex items-start gap-2"><Landmark className="mt-0.5 size-4 shrink-0 text-slate-400" /><span className="line-clamp-1">{bankName}</span></li>}
-          <li className="flex items-start gap-2"><CalendarClock className="mt-0.5 size-4 shrink-0 text-slate-400" />{formatAuctionDate(auctionDate, auctionTimeKnown)}</li>
+          <li className="flex items-start gap-2"><CalendarClock className="mt-0.5 size-4 shrink-0 text-slate-400" />{pastLocked ? 'Auction finished' : formatAuctionDate(auctionDate, auctionTimeKnown)}</li>
         </ul>
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-line pt-4">
-          <div className="grid grid-cols-2 gap-5">
+          {pastLocked ? (
+            // Past prices and dates are Premium (backend: hidePastInfo).
+            <p className="flex items-center gap-2 text-sm text-slate-600"><Crown className="size-4 shrink-0 text-accent-600" />Past price and date with Premium</p>
+          ) : <div className="grid grid-cols-2 gap-5">
             <div>
               <p className="text-xs text-slate-500">Reserve price</p>
               <p className="text-lg font-semibold tracking-tight text-brand-950">{formatINRCompact(reservePrice)}</p>
@@ -57,7 +60,7 @@ export default function AuctionCard({ auction, showSave = true, className }) {
               <p className="text-xs text-slate-500">EMD</p>
               <p className="text-lg font-semibold tracking-tight text-brand-950">{formatINRCompact(emdAmount)}</p>
             </div>
-          </div>
+          </div>}
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full border border-line text-slate-500 transition-all duration-300 group-hover:border-accent-400 group-hover:bg-accent-400 group-hover:text-brand-950 dark:group-hover:text-[#0a1a31]">
             <ArrowUpRight className="size-4" />
           </span>

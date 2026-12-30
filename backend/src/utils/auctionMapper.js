@@ -190,7 +190,7 @@ export function toDocument(path) {
   if (!type) return null; // .crdownload and unknown types are skipped
   const url = mediaUrl(p);
   if (!url) return null;
-  return { url, type };
+  return { url, type }; // unsigned: only an authorised route signs it (media/signedUploads.js)
 }
 
 const num = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -222,7 +222,7 @@ export const DETAIL_COLUMNS = [
 // Deliberately never selected: borrower_name (personal data, D4), created_by_email (staff),
 // contact_officer / contact_number / ownership / facing (always empty).
 
-/** List/card shape. `ctx.placeholders` = Set of image paths treated as "no photo". */
+/** List/card shape. ctx.placeholders = Set of image paths treated as "no photo"; ctx.isNotice(path) = it's a sale notice, never a photo. */
 export function toCard(row, ctx = {}) {
   const now = ctx.now ?? nowIST();
   const start = istToIso(row.auction_date);
@@ -244,13 +244,16 @@ export function toCard(row, ctx = {}) {
     auctionEndDate: end.iso,
     status: deriveStatus(row.auction_date, row.auction_end_date, now),
     possession: normalizePossession(row.possession),
-    image: img && !ctx.placeholders?.has(img) ? mediaUrl(img) : null,
+    image: img && !ctx.placeholders?.has(img) && !ctx.isNotice?.(img) ? mediaUrl(img) : null,
   };
 }
 
-export function toDetail(row, { images = [], notices = [], ...ctx } = {}) {
+export function toDetail(row, { images = [], notices = [], ...rest } = {}) {
+  // This auction's own notices count as notices too, however the links are written.
+  const own = new Set([row.notice_url, ...notices].map(cleanText).filter(Boolean).map((p) => mediaUrl(p) ?? p));
+  const ctx = { ...rest, isNotice: (p) => own.has(mediaUrl(p) ?? p) || Boolean(rest.isNotice?.(p)) };
   const card = toCard(row, ctx);
-  const gallery = uniq([row.image_url, ...images].map(cleanText).filter((p) => p && !ctx.placeholders?.has(p)).map(mediaUrl));
+  const gallery = uniq([row.image_url, ...images].map(cleanText).filter((p) => p && !ctx.placeholders?.has(p) && !ctx.isNotice(p)).map(mediaUrl));
   const seen = new Set();
   const documents = [row.notice_url, ...notices].map(toDocument).filter((d) => d && !seen.has(d.url) && seen.add(d.url));
   const emdLast = istToIso(row.emd_last_date);
@@ -271,6 +274,17 @@ export function toDetail(row, { images = [], notices = [], ...ctx } = {}) {
   };
 }
 
+// ---------------------------------------------------------------- past auctions (Premium)
+/** What a finished auction shows without Premium: that it took place, for which property, where and by which bank. */
+const PAST_INFO = ['reservePrice', 'emdAmount', 'auctionDate', 'auctionEndDate'];
+/** Card or detail object → the same, with a finished auction's price and dates removed. Others are returned unchanged. */
+export function hidePastInfo(item) {
+  if (item.status !== 'closed') return item;
+  const out = { ...item, auctionTimeKnown: false, pastLocked: true };
+  for (const k of PAST_INFO) out[k] = null;
+  return out;
+}
+
 // ---------------------------------------------------------------- login-gated preview
 export const SUMMARY_MAX = 240;
 
@@ -286,6 +300,24 @@ export function summarize(text, max = SUMMARY_MAX) {
 }
 
 const present = (v) => (Array.isArray(v) ? v.length > 0 : v != null && v !== '');
+
+/** What anyone sees while Premium is required. An allow-list: a field added to the detail later stays private until listed here. */
+const PREMIUM_PREVIEW_FIELDS = ['id', 'propertyId', 'title', 'category', 'propertyType', 'city', 'locality', 'bankName', 'reservePrice', 'emdAmount',
+  'auctionDate', 'auctionTimeKnown', 'auctionEndDate', 'status', 'possession', 'image', 'bankContactWithheld', 'updatedAt'];
+/**
+ * Preview while Premium is required. No part of the description, nothing about the notice (no name, type, number or
+ * link), and a finished auction's price and dates are removed. `locked` only names the kinds of content there are.
+ */
+export function toPremiumPreview(detail) {
+  const pub = Object.fromEntries(PREMIUM_PREVIEW_FIELDS.filter((k) => detail[k] !== undefined).map((k) => [k, detail[k]]));
+  const item = hidePastInfo(pub);
+  const locked = item.pastLocked && PAST_INFO.some((k) => present(detail[k])) ? ['pastAuction'] : [];
+  for (const k of ['description', 'location', 'area', 'bidIncrement', 'emdLastDate', 'inspectionDate']) if (present(detail[k])) locked.push(k);
+  if ((detail.gallery ?? []).some((u) => u !== detail.image)) locked.push('gallery');
+  if (present(detail.documents)) locked.push('documents');
+  if (present(detail.bankContactDetails)) locked.push('bankContactDetails');
+  return { ...item, access: 'preview', requires: 'premium', locked };
+}
 
 /**
  * Public preview of a full detail object (toDetail + the D4 bank-contact rule already applied).

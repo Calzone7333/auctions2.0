@@ -109,7 +109,7 @@ Property types:
 
 ### `GET /api/pricing` (cached 5 min)
 
-- `{ "available": false, "reason": "not_approved", "checkoutAvailable": false }` while `PRICING_APPROVED` is off (today), and `"not_configured"` if it is on but no file exists. File format: [`src/pricing/pricing.config.js`](../src/pricing/pricing.config.js).
+- Plans come from `auctionhub_pricing_plans` (migration 005, managed in Admin → Pricing plans). Every plan that is enabled AND visible is shown, whatever `PRICING_APPROVED` says; `PRICING_APPROVED` only allows buying (`checkoutAvailable`). With nothing to show: `"pricing_not_setup"` (table missing, migration 005 not applied), `"no_plans"` (no plan enabled and visible) or `"unavailable"` (database error). See [`src/pricing/pricing.config.js`](../src/pricing/pricing.config.js).
 - When configured: `currency`, `taxNote`, `plans[{ id, name, durationMonths, priceInr, description, accountType, perMonthInr, bestValue }]`, `includes`, `terms`, `free`, `approvedOn`.
 - `checkoutAvailable` is always `false`: there is no payment flow in this site.
 

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, SearchX } from 'lucide-react';
 import { auctionService } from '@/services/auctionService';
+import { PATHS } from '@/config/site';
 import { budgetToRange, SORT_OPTIONS, STATUS_TABS } from '@/data/categories';
 import { normalizeSubtypes } from '@/config/taxonomy';
+import { useAuth } from '@/context/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
 import { cn, formatCount } from '@/utils/format';
 import { Button, Card, EmptyState, Pagination, Select } from '@/components/ui';
@@ -43,7 +45,16 @@ export default function AuctionBrowser({ fixedStatus, fixedFilters = {}, default
   }), [sp.toString(), status, JSON.stringify(fixedFilters)]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = JSON.stringify(query);
 
-  const list = useAsync(() => auctionService.list(query), [key]);
+  const user = useAuth()?.user;
+  const premium = user?.accountType === 'PREMIUM';
+  // Past auctions' prices and dates are Premium: members get the same page from the signed-in endpoint.
+  const list = useAsync(async () => {
+    if (premium && (status === 'past' || status === 'all' || query.q)) {
+      const r = await auctionService.members(query).catch(() => null); // refused (e.g. just expired) → the public list
+      if (r) return r;
+    }
+    return auctionService.list(query);
+  }, [key, premium]);
   const opts = useAsync(() => auctionService.filters(), []);
 
   // Residential subtype counts that follow the current tab and filters (not all-time totals).
@@ -123,6 +134,12 @@ export default function AuctionBrowser({ fixedStatus, fixedFilters = {}, default
           </p>
           <Select aria-label="Sort by" className="sm:w-64" value={values.sort} onChange={(e) => update({ sort: e.target.value })} options={SORT_OPTIONS} />
         </div>
+
+        {meta?.pastFiltersLocked && !list.loading && (
+          <p className="mb-5 rounded-xl border border-accent-200 bg-accent-50 p-3.5 text-sm text-slate-700">
+            Past auctions&apos; prices and dates are part of Premium, so past auctions are left out while a price or date filter is on. <Link to={PATHS.pricing} className="font-medium text-brand-600 hover:underline">See Premium plans</Link>
+          </p>
+        )}
 
         <AuctionGrid
           auctions={items}

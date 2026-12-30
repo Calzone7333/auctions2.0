@@ -23,11 +23,11 @@ export function TextArea({ label, error, hint, className, required, rows = 4, id
 export function WriteStatus({ access }) {
   if (access.canWrite) return null;
   return (
-    <div role="note" className="mb-6 flex gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+    <div role="note" className="mb-6 flex gap-3 rounded-card border border-warning-600/30 bg-warning-50 p-4 text-sm text-brand-950">
       <Lock className="mt-0.5 size-5 shrink-0" aria-hidden />
       <div>
         <p className="font-semibold">Saving is off</p>
-        <p className="mt-1 text-amber-900">{access.reason} You can still fill in the form and check it.</p>
+        <p className="mt-1 text-slate-700">{access.reason} You can still fill in the form and check it.</p>
       </div>
     </div>
   );

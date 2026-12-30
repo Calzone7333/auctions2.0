@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { privateNoStore } from '../middleware/cacheControl.js';
+import { requirePremium } from '../middleware/requirePremium.js';
+import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { z } from 'zod';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -14,8 +16,9 @@ import { createDetailsGate } from '../services/detailsGate.js';
 import * as auctions from '../services/auction.service.js';
 
 /**
- * /api/auctions: public, read-only. The one signed-in route is GET /:id/full (full details).
- * Dependencies are injectable for tests: { getAuction, isGateActive, sessionService, fullLimit }.
+ * /api/auctions: public, read-only. Signed-in routes: GET /:id/full (full details) and GET /members (the list with past
+ * auctions' prices and dates). Both need Premium while PREMIUM_ACCESS_REQUIRED is on.
+ * Dependencies are injectable for tests: { getAuction, isGateActive, premiumRequired, sessionService, fullLimit }.
  */
 export function createAuctionRouter(overrides = {}) {
   const router = Router();
@@ -24,7 +27,10 @@ export function createAuctionRouter(overrides = {}) {
   router.use(createRateLimiter({ windowMs: 15 * 60_000, limit: 600, message: 'Too many requests, please slow down.' }));
 
   const noQuery = validate(z.strictObject({}));
+  const premiumRequired = overrides.premiumRequired ?? env.premiumAccessRequired;
+  const premium = requirePremium(premiumRequired);
   const details = createDetailsController({
+    premiumRequired,
     getAuction: overrides.getAuction ?? auctions.getAuction,
     isGateActive: overrides.isGateActive ?? createDetailsGate(),
   });
@@ -39,11 +45,12 @@ export function createAuctionRouter(overrides = {}) {
   });
 
   router.get('/', validate(listQuerySchema), asyncHandler(c.list));
+  router.get('/members', privateNoStore, validate(listQuerySchema), requireAuth(sessions), premium, perUser, asyncHandler(c.memberList));
   router.get('/featured', validate(featuredQuerySchema), asyncHandler(c.featured));
   router.get('/stats', noQuery, asyncHandler(c.stats));
   router.get('/filters', noQuery, asyncHandler(c.filters));
   // The token is checked before any database lookup, so signed-out callers can't probe which ids exist.
-  router.get('/:id/full', privateNoStore, noQuery, validate(idParamSchema, 'params'), requireAuth(sessions), perUser, asyncHandler(details.full));
+  router.get('/:id/full', privateNoStore, noQuery, validate(idParamSchema, 'params'), requireAuth(sessions), premium, perUser, asyncHandler(details.full));
   router.get('/:id', noQuery, validate(idParamSchema, 'params'), asyncHandler(details.detail));
 
   return router;

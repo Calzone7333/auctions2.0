@@ -6,7 +6,7 @@ import { PASSWORD_MAX_BYTES } from './password.service.js';
 export const PASSWORD_MIN = 12;
 
 // Field names match frontend/src/utils/authValidation.js → toRegisterPayload().
-// Registration takes exactly: fullName, email, password, confirmPassword (no mobile, no terms, no email verification).
+// Registration takes exactly: fullName, email, password, confirmPassword, captchaId, captchaAnswer (no mobile, no terms).
 const NAME_RE = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
@@ -35,6 +35,17 @@ const phoneField = text('Enter your mobile number.')
     return n;
   });
 
+/**
+ * The picture captcha on sign-in and registration (same as the other application). The answer is checked by
+ * captcha.service.js, after the rest of the body is valid, so a typo elsewhere doesn't use up the captcha.
+ */
+const captchaFields = {
+  captchaId: z.string({ error: 'Load the security picture and try again.' }).uuid({ error: 'Load the security picture and try again.' }),
+  captchaAnswer: text('Enter the characters shown in the picture.')
+    .transform((s) => s.trim())
+    .pipe(z.string().min(1, { error: 'Enter the characters shown in the picture.' }).max(20, { error: 'Enter the characters shown in the picture.' })),
+};
+
 export const registerSchema = z
   .strictObject(
     {
@@ -53,6 +64,7 @@ export const registerSchema = z
         .refine((p) => /\d/.test(p), { error: 'Password must contain a number.' })
         .refine((p) => !COMMON_PASSWORDS.has(p.toLowerCase()), { error: 'This password is too common. Choose a different one.' }),
       confirmPassword: text('Re-enter your password.'),
+      ...captchaFields,
     },
     // Unknown keys (e.g. "role", "isAdmin", "phone") are rejected, never silently ignored.
     { error: (iss) => (iss.code === 'unrecognized_keys' ? `Unexpected field(s): ${iss.keys.join(', ')}.` : undefined) },
@@ -68,7 +80,7 @@ export const registerSchema = z
       ctx.addIssue({ code: 'custom', path: ['password'], message: "Password can't contain your name or email." });
     }
   })
-  .transform(({ confirmPassword: _c, ...rest }) => rest);
+  .transform(({ confirmPassword: _c, captchaId: _i, captchaAnswer: _a, ...rest }) => rest);
 
 // ---------------------------------------------------------------- sessions & self-service
 const strict = (shape) => z.strictObject(shape, {
@@ -96,7 +108,18 @@ export const loginSchema = strict({
   // Not policy-checked: existing accounts may predate the policy. Length-capped for bcrypt.
   password: text('Enter your password.').min(1, { error: 'Enter your password.' }).max(200, { error: 'Incorrect email or password.' }),
   rememberMe: z.boolean().optional().default(false),
+  ...captchaFields,
 });
+/** Registration verification: the email and the 6-digit code that was sent to it. */
+export const verifyEmailSchema = strict({
+  email: emailField,
+  code: text('Enter the 6-digit code from the email.')
+    .transform((s) => s.replace(/\s+/g, ''))
+    .pipe(z.string().regex(/^\d{6}$/, { error: 'Enter the 6-digit code from the email.' })),
+});
+/** "Send a new code": the email and a captcha, like registration. */
+export const resendVerificationSchema = strict({ email: emailField, ...captchaFields })
+  .transform(({ email }) => ({ email }));
 export const emailOnlySchema = strict({ email: emailField });
 export const tokenSchema = strict({ token: tokenField });
 export const resetPasswordSchema = strict({ token: tokenField, password: newPassword, confirmPassword: text("Re-enter your password.") })

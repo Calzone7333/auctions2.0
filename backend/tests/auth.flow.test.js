@@ -1,5 +1,5 @@
 // End-to-end flow with an in-memory "users" table shared by registration and sign-in:
-// register (email-free) → log in → GET /api/auctions/:id/full → refresh → log out.
+// register (captcha, no email) → log in at once → optional email verification → GET /api/auctions/:id/full → refresh → log out.
 // Real routers, validation, CSRF, bcrypt and JWTs; no database connection is opened.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ import { errorHandler } from '../src/middleware/errorHandler.js';
 
 const ORIGIN = 'http://localhost:5173';
 const cfg = readAuthConfig({ NODE_ENV: 'test', CORS_ORIGIN: ORIGIN, BCRYPT_COST: '10', JWT_ACCESS_SECRET: 's'.repeat(48) });
+const CAPTCHA = { captchaId: '4f3c0d6e-8b9a-4c1d-9e2f-0a1b2c3d4e5f', captchaAnswer: 'GOOD' };
 const FULL = { id: 3202, propertyId: 'P1', title: 'Flat', description: 'Long text', location: 'Plot 16', gallery: [], documents: [] };
 
 function memoryDb() {
@@ -21,14 +22,20 @@ function memoryDb() {
   const accounts = {
     emailExists: async (email) => users.some((u) => u.email === email),
     createAccount: async ({ fullName, email, passwordHash }) => {
-      const u = { id: users.length + 1, email, passwordHash, fullName, phone: null, role: 'USER', accountType: 'FREE', blocked: false, locked: false, emailVerified: false };
+      const u = { id: users.length + 1, email, passwordHash, fullName, phone: null, role: 'USER', accountType: 'FREE', blocked: false, locked: false, lockTimeSet: false, failedAttempt: 0, emailVerified: false, code: null, registeredHere: true, codeSentAt: Date.now() };
       users.push(u);
       return u.id;
     },
+    findVerification: async (email) => { const u = users.find((x) => x.email === email); return u ? { id: u.id, fullName: u.fullName, emailVerified: u.emailVerified, code: u.code } : null; },
+    markEmailVerified: async (id, code) => { const u = users.find((x) => x.id === id); if (u.code !== code) return false; Object.assign(u, { emailVerified: true, code: null }); return true; },
+    findPendingRegistration: async (email, cooldown) => { const u = users.find((x) => x.email === email && x.registeredHere && !x.emailVerified); return u ? { id: u.id, fullName: u.fullName, coolingDown: Date.now() - u.codeSentAt < cooldown * 1000 } : null; },
+    replaceVerificationCode: async (id, code) => { const u = users.find((x) => x.id === id); if (u.emailVerified) return false; Object.assign(u, { code, codeSentAt: Date.now() }); return true; },
   };
   const sessionRepo = {
     findUserByEmail: async (e) => users.find((u) => u.email === e) ?? null,
     findUserById: async (id) => users.find((u) => u.id === id) ?? null,
+    recordFailedLogin: async (id) => { const u = users.find((x) => x.id === id); u.failedAttempt += 1; return { attempts: u.failedAttempt, locked: false }; },
+    clearFailedLogins: async (id) => { users.find((x) => x.id === id).failedAttempt = 0; },
     insertRefreshToken: async (r) => { tokens.push({ ...r, id: ++seq, used: false, revoked: false, expired: false, familyExpired: false }); },
     findRefreshToken: async (h) => tokens.find((t) => t.tokenHash === h) ?? null,
     rotateRefreshToken: async (oldId, next) => {
@@ -40,7 +47,7 @@ function memoryDb() {
     },
     revokeFamily: async (f) => tokens.filter((t) => t.familyId === f).forEach((t) => { t.revoked = true; }),
   };
-  return { users, tokens, accounts, sessionRepo };
+  return { users, tokens, accounts, sessionRepo, mails: [] };
 }
 
 function makeApp(db) {
@@ -49,12 +56,15 @@ function makeApp(db) {
   app.use(express.json({ limit: '10kb' }));
   app.use('/api/auth', createAuthRouter({
     cfg, accounts: db.accounts, sessionRepo: db.sessionRepo,
-    checkPrerequisites: ready, checkSessionPrerequisites: ready, checkResetPrerequisites: ready,
+    captcha: { create: () => ({}), verify: (_id, a) => a === 'GOOD' },
+    verificationMailer: { sendVerificationEmail: async (m) => { db.mails.push(m); } },
+    checkPrerequisites: ready, checkVerificationPrerequisites: ready, checkSessionPrerequisites: ready, checkResetPrerequisites: ready,
   }));
   const sessions = createSessionService({ cfg, repo: db.sessionRepo, tokens: createTokenService(cfg), checkPrerequisites: ready, checkResetPrerequisites: ready });
   app.use('/api/auctions', createAuctionRouter({
     getAuction: async (id) => (id === '3202' ? FULL : null),
     isGateActive: async () => true,
+    premiumRequired: false, // the login gate on its own; Premium is covered in auction.details.test.js
     sessionService: sessions,
   }));
   app.use(errorHandler);
@@ -74,17 +84,50 @@ test('register → login → protected details → refresh → logout', async ()
   const db = memoryDb();
   const app = makeApp(db);
 
-  // 1. Register with exactly the four fields.
-  const reg = await post(app, '/api/auth/register', { fullName: 'Meera Iyer', email: 'Meera.Iyer@Example.com', password: 'Coral-Reef-42', confirmPassword: 'Coral-Reef-42' });
+  // 1. Register: the four fields and the captcha; nothing is emailed.
+  const reg = await post(app, '/api/auth/register', { fullName: 'Meera Iyer', email: 'Meera.Iyer@Example.com', password: 'Coral-Reef-42', confirmPassword: 'Coral-Reef-42', ...CAPTCHA });
   assert.equal(reg.status, 201, JSON.stringify(reg.body));
-  assert.deepEqual(reg.body.data, { message: 'Account created. You can now log in.', nextStep: 'LOGIN', email: 'meera.iyer@example.com' });
+  assert.equal(reg.body.data.nextStep, 'LOGIN'); assert.equal(reg.body.data.email, 'meera.iyer@example.com');
   assert.equal(db.users.length, 1);
   assert.match(db.users[0].passwordHash, /^\$2a\$10\$/);
-  assert.equal(db.users[0].emailVerified, false, 'email ownership not proven');
+  assert.equal(db.users[0].emailVerified, false, 'stored honestly as not verified');
   assert.equal(db.tokens.length, 0, 'registration does not create a session');
+  assert.equal(db.mails.length, 0, 'registration sends no email');
+
+  // 1a. Unverified, straight after registering: the right password signs in (verification is optional).
+  assert.equal((await post(app, '/api/auth/login', { email: 'meera.iyer@example.com', password: 'wrong-pass-1', ...CAPTCHA })).status, 401);
+  const early = await post(app, '/api/auth/login', { email: 'meera.iyer@example.com', password: 'Coral-Reef-42', ...CAPTCHA });
+  assert.equal(early.status, 200, JSON.stringify(early.body));
+  assert.equal(early.body.data.user.emailVerified, false);
+  assert.equal(db.tokens.length, 1);
+
+  // 1a'. Optional code: within the first minute nothing is sent (same answer); later, each request replaces the code.
+  const tooSoon = await post(app, '/api/auth/resend-verification', { email: 'meera.iyer@example.com', ...CAPTCHA });
+  assert.equal(tooSoon.status, 200); assert.equal(db.mails.length, 0);
+  assert.equal((await post(app, '/api/auth/resend-verification', { email: 'meera.iyer@example.com', captchaId: CAPTCHA.captchaId, captchaAnswer: 'BAD' })).body.code, 'CAPTCHA_INVALID');
+  db.users[0].codeSentAt -= 61_000;
+  assert.equal((await post(app, '/api/auth/resend-verification', { email: 'meera.iyer@example.com', ...CAPTCHA })).status, 200);
+  assert.equal(db.mails.length, 1);
+  const firstCode = db.mails[0].code;
+  db.users[0].codeSentAt -= 61_000;
+  const resent = await post(app, '/api/auth/resend-verification', { email: 'meera.iyer@example.com', ...CAPTCHA });
+  assert.equal(resent.status, 200); assert.equal(resent.body.data.message, tooSoon.body.data.message, 'same answer either way');
+  assert.equal(db.mails.length, 2); assert.equal(db.mails[1].code, db.users[0].code);
+  // Unknown email: same answer, nothing sent.
+  const unknown = await post(app, '/api/auth/resend-verification', { email: 'nobody@example.com', ...CAPTCHA });
+  assert.equal(unknown.status, 200); assert.equal(unknown.body.data.message, resent.body.data.message); assert.equal(db.mails.length, 2);
+  if (firstCode !== db.mails[1].code) {
+    assert.equal((await post(app, '/api/auth/verify-email', { email: 'meera.iyer@example.com', code: firstCode })).status, 400, 'old code replaced');
+  }
+
+  // 1b. Wrong code refused; the emailed code verifies the address.
+  assert.equal((await post(app, '/api/auth/verify-email', { email: 'meera.iyer@example.com', code: db.mails[1].code === '000000' ? '000001' : '000000' })).status, 400);
+  const ver = await post(app, '/api/auth/verify-email', { email: 'meera.iyer@example.com', code: db.mails[1].code });
+  assert.equal(ver.status, 200, JSON.stringify(ver.body));
+  assert.equal(db.users[0].emailVerified, true); assert.equal(db.users[0].code, null);
 
   // 2. Same email again → 409.
-  const dup = await post(app, '/api/auth/register', { fullName: 'Other Person', email: 'meera.iyer@example.com', password: 'Second-Coast-9', confirmPassword: 'Second-Coast-9' });
+  const dup = await post(app, '/api/auth/register', { fullName: 'Other Person', email: 'meera.iyer@example.com', password: 'Second-Coast-9', confirmPassword: 'Second-Coast-9', ...CAPTCHA });
   assert.equal(dup.status, 409);
   assert.equal(db.users.length, 1);
 
@@ -94,13 +137,17 @@ test('register → login → protected details → refresh → logout', async ()
   assert.equal(preview.body.data.access, 'preview');
   assert.equal('location' in preview.body.data, false);
 
+  // After verifying, a resend sends nothing.
+  assert.equal((await post(app, '/api/auth/resend-verification', { email: 'meera.iyer@example.com', ...CAPTCHA })).status, 200);
+  assert.equal(db.mails.length, 2);
+
   // 4. Wrong password → 401; right password → access token + HttpOnly refresh cookie.
-  assert.equal((await post(app, '/api/auth/login', { email: 'meera.iyer@example.com', password: 'wrong-pass-1' })).status, 401);
-  const login = await post(app, '/api/auth/login', { email: 'meera.iyer@example.com', password: 'Coral-Reef-42' });
+  assert.equal((await post(app, '/api/auth/login', { email: 'meera.iyer@example.com', password: 'wrong-pass-1', ...CAPTCHA })).status, 401);
+  const login = await post(app, '/api/auth/login', { email: 'meera.iyer@example.com', password: 'Coral-Reef-42', ...CAPTCHA });
   assert.equal(login.status, 200, JSON.stringify(login.body));
   const { accessToken, user } = login.body.data;
   assert.equal(user.email, 'meera.iyer@example.com');
-  assert.equal(user.emailVerified, false);
+  assert.equal(user.emailVerified, true);
   const rt = login.headers['set-cookie'].find((c) => c.startsWith('ah_rt='));
   assert.match(rt, /HttpOnly/); assert.match(rt, /SameSite=Strict/); assert.match(rt, /Path=\/api\/auth/);
 

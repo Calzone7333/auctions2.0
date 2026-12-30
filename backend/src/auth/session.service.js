@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '../utils/ApiError.js';
+import { LOCKOUT } from './auth.config.js';
 import { hashPassword, verifyPassword } from './password.service.js';
 import { newOpaqueToken, OPAQUE_TOKEN_RE, passwordFingerprint, sha256 } from './token.service.js';
 
+/** 403, as the other application answers a locked account. */
+const lockedError = (message) => ApiError.forbidden(message, 'ACCOUNT_LOCKED');
 const toMysqlUtc = (d) => d.toISOString().slice(0, 23).replace('T', ' ');
 /** Compared against when the email is unknown, so the response time doesn't reveal whether an account exists. */
 let dummyHash;
@@ -52,16 +55,23 @@ export function createSessionService({ cfg, repo, tokens, checkPrerequisites, ch
     if (missing.length) throw unavailable(missing, cfg, 'AUTH_UNAVAILABLE', "Sign-in isn't enabled yet.");
   }
 
+  /**
+   * For an existing sign-in (refresh, every authenticated request): only `blocked` ends it. A lock-out stops new
+   * sign-ins but, as in the other application, does not sign out sessions already open; otherwise anyone could sign
+   * a member out by typing wrong passwords for their email.
+   */
   function assertUsable(user) {
     if (user.blocked) throw ApiError.forbidden('This account has been disabled. Please contact support.', 'ACCOUNT_DISABLED');
-    if (user.locked) throw new ApiError(423, 'This account is temporarily locked. Please try again later.', undefined, 'ACCOUNT_LOCKED');
   }
 
   async function issueSession(user, { rememberMe, userAgent, familyId = randomUUID(), familyExpiresAt, rotateFromId }) {
     const raw = newOpaqueToken();
     const ttlDays = rememberMe ? cfg.rememberMeTtlDays : cfg.refreshTtlDays;
     const familyEnd = familyExpiresAt ?? toMysqlUtc(new Date(Date.now() + cfg.sessionMaxDays * 86_400_000));
-    const row = { userId: user.id, familyId, tokenHash: sha256(raw), rememberMe, ttlDays, familyExpiresAt: familyEnd, userAgent: userAgent?.slice(0, 255) ?? null };
+    const row = {
+      userId: user.id, familyId, tokenHash: sha256(raw), rememberMe, ttlDays, familyExpiresAt: familyEnd,
+      userAgent: userAgent?.slice(0, 255) ?? null, passwordFp: passwordFingerprint(user.passwordHash),
+    };
     if (rotateFromId) {
       const rotated = await repo.rotateRefreshToken(rotateFromId, row);
       if (!rotated) throw ApiError.unauthorized('Your session was refreshed in another tab. Please try again.', 'REFRESH_RACE');
@@ -78,12 +88,36 @@ export function createSessionService({ cfg, repo, tokens, checkPrerequisites, ch
   }
 
   return {
+    /**
+     * Email + password, in the other application's order (AuthController.authenticateUser, verified 28 Dec 2026).
+     * The captcha is checked by the route before this runs.
+     *   1. lock recorded and still running (lock_time + 15 min in the future) → 403 ACCOUNT_LOCKED, password not checked;
+     *      lock recorded but run out → failed_attempt 0 and lock_time NULL, then continue
+     *   2. password wrong → failed_attempt + 1; the 5th sets lock_time → 403 ACCOUNT_LOCKED, otherwise 401 with
+     *      "Attempt n of 5"; unknown email → the same 401 without a count
+     *   3. password right → blocked → 403 ACCOUNT_DISABLED; otherwise failed_attempt/lock_time cleared and a session issued
+     * Whether the email is verified is never checked, as in the other application (owner's decision 29 Dec 2026).
+     */
     async login({ email, password, rememberMe = false }, { userAgent } = {}) {
       await ready();
       const user = await repo.findUserByEmail(email);
+      if (user?.locked) throw lockedError(`This account is locked after ${LOCKOUT.maxAttempts} incorrect passwords. Please try again after ${LOCKOUT.minutes} minutes.`);
+      if (user?.lockTimeSet) { await repo.clearFailedLogins(user.id); user.failedAttempt = 0; user.lockTimeSet = false; }
+
       const ok = await verifyPassword(password, user?.passwordHash ?? await getDummyHash(cfg.bcryptCost));
-      if (!user || !ok) throw ApiError.unauthorized('Incorrect email or password.', 'INVALID_CREDENTIALS');
-      assertUsable(user);
+      if (!user) throw ApiError.unauthorized('Incorrect email or password.', 'INVALID_CREDENTIALS');
+      if (!ok) {
+        const counted = await repo.recordFailedLogin(user.id);
+        if (counted?.locked) throw lockedError(`This account is now locked after ${LOCKOUT.maxAttempts} incorrect passwords. Please try again in ${LOCKOUT.minutes} minutes.`);
+        throw new ApiError(
+          401,
+          counted ? `Incorrect email or password. Attempt ${counted.attempts} of ${LOCKOUT.maxAttempts}.` : 'Incorrect email or password.',
+          counted ? [{ field: 'attempts', issue: `${counted.attempts}/${LOCKOUT.maxAttempts}` }] : undefined,
+          'INVALID_CREDENTIALS',
+        );
+      }
+      if (user.blocked) throw ApiError.forbidden('This account has been disabled. Please contact support.', 'ACCOUNT_DISABLED');
+      if (user.failedAttempt > 0) await repo.clearFailedLogins(user.id);
       return issueSession(user, { rememberMe, userAgent });
     },
 
@@ -103,10 +137,15 @@ export function createSessionService({ cfg, repo, tokens, checkPrerequisites, ch
       }
       if (row.expired || row.familyExpired) throw ApiError.unauthorized('Your session has expired. Please sign in again.', 'SESSION_EXPIRED');
       const user = await repo.findUserById(row.userId);
-      if (!user || user.blocked || user.locked) {
+      if (!user || user.blocked) {
         await repo.revokeFamily(row.familyId, 'account_unavailable');
         if (!user) throw ApiError.unauthorized('Please sign in.', 'NO_SESSION');
         assertUsable(user);
+      }
+      // Password changed since this sign-in, here or in the other application → the whole sign-in ends.
+      if (row.passwordFp !== passwordFingerprint(user.passwordHash)) {
+        await repo.revokeFamily(row.familyId, 'password_changed');
+        throw ApiError.unauthorized('Your password was changed. Please sign in again.', 'SESSION_REVOKED');
       }
       return issueSession(user, { rememberMe: row.rememberMe, userAgent, familyId: row.familyId, familyExpiresAt: row.familyExpiresAt, rotateFromId: row.id });
     },

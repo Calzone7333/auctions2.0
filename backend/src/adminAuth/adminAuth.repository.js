@@ -74,7 +74,34 @@ export function createAdminRepository(getPool) {
       );
     },
 
+    /**
+     * First account only (adminSetup.service.js): SUPER_ADMIN, ACTIVE, with the owner's own password. A named lock makes
+     * simultaneous requests wait for each other, and the INSERT itself adds a row only if the table is still empty.
+     * → the new id, or null when an account already exists.
+     */
+    async createFirstSuperAdmin({ email, fullName, passwordHash }) {
+      const conn = await getPool().getConnection();
+      const lock = "CONCAT('ah_admin_setup:', LEFT(DATABASE(), 40))";
+      let locked = false;
+      try {
+        const [[got]] = await conn.query(`SELECT GET_LOCK(${lock}, 10) AS ok`);
+        locked = Number(got?.ok) === 1;
+        if (!locked) throw new Error('Admin setup is busy');
+        const [r] = await conn.query(
+          `INSERT INTO ${ADMIN_TABLE} (email, full_name, password_hash, role, status, must_change_password, password_changed_at)
+           SELECT ?, ?, ?, 'SUPER_ADMIN', 'ACTIVE', 0, UTC_TIMESTAMP(6) FROM DUAL
+            WHERE NOT EXISTS (SELECT 1 FROM ${ADMIN_TABLE})`,
+          [email, fullName, passwordHash],
+        );
+        return r.affectedRows === 1 ? Number(r.insertId) : null;
+      } finally {
+        if (locked) await conn.query(`SELECT RELEASE_LOCK(${lock})`).catch(() => {});
+        conn.release();
+      }
+    },
+
     // ---- provisioning (scripts/provision-admin.js only) ---------------------------------
+    /** Also decides whether first-time setup is still open. */
     async countAdmins() {
       return Number((await q(`SELECT COUNT(*) AS n FROM ${ADMIN_TABLE}`))[0].n);
     },
@@ -88,6 +115,27 @@ export function createAdminRepository(getPool) {
         [email, fullName, passwordHash, role, status, status, status, createdBy],
       );
       return Number(r.insertId);
+    },
+
+    // ---- recovery (scripts/provision-admin.js --reset-password / --unlock only; no HTTP route calls these) ----
+    /**
+     * Operator reset: a new temporary password that must be changed at the next sign-in. Also clears the failure count
+     * and any lock, and ends every existing session (session_version + 1). Role and status are left untouched.
+     */
+    async resetPassword(id, passwordHash) {
+      const r = await q(
+        `UPDATE ${ADMIN_TABLE}
+            SET password_hash = ?, must_change_password = 1, password_changed_at = UTC_TIMESTAMP(6),
+                failed_login_count = 0, locked_until = NULL, session_version = session_version + 1
+          WHERE id = ?`,
+        [passwordHash, id],
+      );
+      return r.affectedRows === 1;
+    },
+    /** Operator unlock: clears the failure count and the lock. The password and sessions are not changed. */
+    async unlock(id) {
+      const r = await q(`UPDATE ${ADMIN_TABLE} SET failed_login_count = 0, locked_until = NULL WHERE id = ?`, [id]);
+      return r.affectedRows === 1;
     },
   };
 }

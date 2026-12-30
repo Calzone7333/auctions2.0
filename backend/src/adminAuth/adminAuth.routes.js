@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import cookieParser from 'cookie-parser';
+import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { validate } from '../middleware/validate.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
@@ -7,9 +8,10 @@ import { noStore } from '../middleware/cacheControl.js';
 import { adminCookieOptions, requireAdminSession } from '../middleware/requireAdminSession.js';
 import { issueCsrf, requireCsrf } from '../auth/csrf.js';
 import { memoizeTtl } from '../utils/cache.js';
-import { ok, noContent } from '../utils/response.js';
+import { created, ok, noContent } from '../utils/response.js';
 import { ADMIN_COOKIE, readAdminAuthConfig } from './adminAuth.config.js';
-import { adminChangePasswordSchema, adminLoginSchema } from './adminAuth.schemas.js';
+import { adminChangePasswordSchema, adminLoginSchema, adminSetupSchema } from './adminAuth.schemas.js';
+import { createAdminSetupService } from './adminSetup.service.js';
 import { checkAdminAuthPrerequisites } from './prerequisites.js';
 import { getAdminPool } from './adminDb.js';
 import { createAdminRepository } from './adminAuth.repository.js';
@@ -34,6 +36,9 @@ export function createDefaultAdminAuthService(cfg = readAdminAuthConfig(), overr
  *   GET  /session          → 200 same shape, 401 / 403 / 423 / 503
  *   POST /logout           → 204, ends every session of this admin
  *   POST /change-password  { currentPassword, password, confirmPassword } → 200, new cookie
+ *   GET  /setup            X-Admin-Setup-Key → { open }: first-time setup of the SUPER_ADMIN (adminSetup.service.js)
+ *   POST /setup            same header, { fullName, email, password, confirmPassword } → 201 { admin, nextStep: 'LOGIN' }
+ *                          · 403 ADMIN_SETUP_CLOSED for good once an admin exists. No session is created.
  * Every POST needs CSRF (X-CSRF-Token matching the ah_csrf cookie) and an allowed Origin.
  */
 export function createAdminAuthRouter(overrides = {}) {
@@ -47,6 +52,16 @@ export function createAdminAuthRouter(overrides = {}) {
     keyGenerator: (req) => `admin-email:${String(req.body?.email ?? '').trim().toLowerCase().slice(0, 254)}`,
   });
   const changeLimiter = createRateLimiter({ windowMs: 15 * 60_000, limit: 10, message: 'Too many attempts. Please wait a few minutes.' });
+  const setup = overrides.adminSetupService ?? createAdminSetupService({
+    cfg,
+    repo: overrides.adminRepo ?? createAdminRepository(() => getAdminPool(cfg)),
+    checkPrerequisites: overrides.checkAdminPrerequisites ?? memoizeTtl(() => checkAdminAuthPrerequisites({ cfg, getPool: getAdminPool }), 30_000),
+    log: overrides.log,
+  });
+  const sr = cfg.setupRateLimit;
+  const setupCheckLimiter = createRateLimiter({ windowMs: sr.windowMs, limit: sr.check, message: 'Too many attempts. Please wait a few minutes.' });
+  const setupLimiter = createRateLimiter({ windowMs: sr.windowMs, limit: sr.create, message: 'Too many attempts. Please wait a few minutes.' });
+  const setupKey = (req) => String(req.get('x-admin-setup-key') ?? '').slice(0, 256);
   const setSession = (res, s) => res.cookie(ADMIN_COOKIE, s.token, adminCookieOptions(s.maxAgeMs));
   const body = ({ admin, mustChangePassword, expiresAt, absoluteExpiresAt }) => ({ admin, mustChangePassword, expiresAt, absoluteExpiresAt });
 
@@ -59,6 +74,15 @@ export function createAdminAuthRouter(overrides = {}) {
     ok(res, { available: missing.length === 0, waitingFor: cfg.isProd ? undefined : missing.map((m) => m.issue).filter(Boolean) });
   }));
   router.get('/csrf', issueCsrf);
+
+  router.get('/setup', setupCheckLimiter, asyncHandler(async (req, res) => ok(res, { open: await setup.isOpen(setupKey(req)) })));
+  // The key is checked before the body, so without it nobody can even probe the form's rules.
+  router.post('/setup', setupLimiter, csrf, asyncHandler(async (req, _res, next) => {
+    if (!(await setup.isOpen(setupKey(req)))) throw ApiError.forbidden('Admin setup is closed.', 'ADMIN_SETUP_CLOSED');
+    next();
+  }), validate(adminSetupSchema, 'body'), asyncHandler(async (req, res) => {
+    created(res, await setup.create(setupKey(req), req.valid.body));
+  }));
 
   router.post('/login', ipLimiter, csrf, emailLimiter, validate(adminLoginSchema, 'body'), asyncHandler(async (req, res) => {
     const result = await service.login(req.valid.body);

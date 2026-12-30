@@ -91,8 +91,18 @@ export async function withAuth(fn, { csrf = false } = {}) {
 export const authService = {
   /** GET /auth/status → { registration, signIn, passwordReset } each { available, waitingFor? } */
   status: () => api.get('/auth/status'),
-  /** POST /api/auth/register { fullName, email, password, confirmPassword } → 201 { message, nextStep: 'LOGIN', email }. No session. */
+  /** GET /auth/captcha → { id, image (data: URL), expiresInSeconds }. One picture per try. */
+  captcha: () => api.get('/auth/captcha'),
+  /**
+   * POST /api/auth/register { fullName, email, password, confirmPassword, captchaId, captchaAnswer }
+   * → 201 { message, nextStep: 'LOGIN', email }. No session and no email code; the member can log in at once.
+   */
   register: (payload) => post('/auth/register', payload),
+  // Optional email verification (needs SMTP on the server). No page links to it; login never requires it.
+  /** POST /api/auth/verify-email { email, code } → { message, nextStep: 'LOGIN', email } */
+  verifyEmail: (payload) => post('/auth/verify-email', payload),
+  /** POST /api/auth/resend-verification { email, captchaId, captchaAnswer } → the same message whatever the email. */
+  resendVerification: (payload) => post('/auth/resend-verification', payload),
   /** POST /auth/login → { accessToken, expiresIn, user }; refresh cookie set by the server */
   async login(payload) {
     const res = await post('/auth/login', payload);

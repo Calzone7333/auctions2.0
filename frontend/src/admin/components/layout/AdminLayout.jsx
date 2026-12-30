@@ -1,20 +1,21 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Spinner from '@/components/ui/Spinner';
+import BrandMark from '@/components/brand/BrandMark';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Bell, ChartColumn, ChevronDown, CreditCard, Crown, ExternalLink, FlaskConical, Gavel, Images, Landmark, LayoutDashboard, LogOut, Menu, Newspaper, Settings, Shapes,
+  BadgeIndianRupee, Bell, ChartColumn, ChevronDown, CreditCard, Crown, ExternalLink, FlaskConical, Gavel, Images, Landmark, LayoutDashboard, LogOut, Menu, Newspaper, Settings, Shapes,
   ShieldCheck, UserRound, Users, X,
 } from 'lucide-react';
 import { useDismiss } from '@/hooks/useDismiss';
 import { cn } from '@/utils/format';
 import { ADMIN_NAV, ADMIN_PATHS } from '../../config';
-import { logoutIntent, useAdminSession, useDevPreview } from '../../context/AdminSessionContext';
+import { logoutIntent, useAdminSession, useDevPreview, useWriteAccess } from '../../context/AdminSessionContext';
 import { adminAuthService } from '../../services/adminService';
 import { AdminRoleBadge } from '../badges';
 import { DevPreviewBanner } from '../preview';
 import { SITE } from '@/config/site';
 
-const ICONS = { LayoutDashboard, Gavel, Images, Landmark, Shapes, Users, Crown, CreditCard, Newspaper, ChartColumn, Bell, ShieldCheck, UserRound, Settings };
+const ICONS = { BadgeIndianRupee, LayoutDashboard, Gavel, Images, Landmark, Shapes, Users, Crown, CreditCard, Newspaper, ChartColumn, Bell, ShieldCheck, UserRound, Settings };
 
 /** Signs out (the server ends every session of this admin and clears the cookie) and returns to the admin login. */
 export function useAdminLogout() {
@@ -75,7 +76,7 @@ export default function AdminLayout() {
   }, [drawer]);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-canvas">
       <a href="#admin-main" className="sr-only z-[90] rounded-md bg-white px-3 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
 
       {/* Desktop sidebar */}
@@ -109,6 +110,7 @@ export default function AdminLayout() {
 
 export function AdminSidebar({ onClose }) {
   const session = useAdminSession();
+  const canEdit = useWriteAccess().canWrite;
   const logout = useAdminLogout();
   const devPreview = useDevPreview();
   const can = (p) => !p || session?.permissions?.includes(p);
@@ -116,7 +118,7 @@ export function AdminSidebar({ onClose }) {
     <div className="flex h-full flex-col bg-brand-950 text-white">
       <div className="flex h-16 items-center justify-between gap-2 border-b border-white/10 px-5">
         <Link to={ADMIN_PATHS.dashboard} className="flex items-center gap-2 font-semibold">
-          <span className="grid size-8 place-items-center rounded-lg bg-accent-400 text-brand-950"><Gavel className="size-4" /></span>
+          <BrandMark className="size-8 ring-1 ring-white/10 rounded-[9px]" />
           <span className="tracking-tight">{SITE.name} <span className="text-accent-300">Admin</span></span>
         </Link>
         {onClose && (
@@ -150,8 +152,8 @@ export function AdminSidebar({ onClose }) {
         })}
       </nav>
       <div className="border-t border-white/10 p-4 text-xs text-white/50">
-        <p className="flex items-center gap-1.5"><ShieldCheck className="size-3.5 text-accent-300" />Read-only mode</p>
-        {import.meta.env.DEV && devPreview && <p className="mt-1 flex items-center gap-1.5 text-amber-300"><FlaskConical className="size-3.5" />Development preview: no sign-in</p>}
+        <p className="flex items-center gap-1.5"><ShieldCheck className="size-3.5 text-accent-300" />{canEdit ? 'Editing enabled · no delete' : 'Read-only mode'}</p>
+        {import.meta.env.DEV && devPreview && <p className="mt-1 flex items-center gap-1.5 text-accent-300"><FlaskConical className="size-3.5" />Development preview: no sign-in</p>}
         <div className="mt-2 flex items-center justify-between gap-2">
           <Link to="/" className="inline-flex items-center gap-1 text-white/70 hover:text-white">Public site <ExternalLink className="size-3" /></Link>
           {!devPreview && <button type="button" onClick={logout} className="inline-flex items-center gap-1 rounded text-white/70 hover:text-white"><LogOut className="size-3" />Sign out</button>}
@@ -168,7 +170,7 @@ export function AdminHeader({ onMenu, drawerOpen, menuRef }) {
         className="-ml-1 rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden">
         <Menu className="size-5" />
       </button>
-      <p className="truncate text-sm font-semibold text-brand-950 lg:hidden">{SITE.name} Admin</p>
+      <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-brand-950 lg:hidden"><BrandMark className="size-7" /><span className="truncate">{SITE.name} <span className="text-accent-600">Admin</span></span></p>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <NavLink to={ADMIN_PATHS.notifications} aria-label="Notifications" title="Notifications"
           className={({ isActive }) => cn('rounded-lg p-2 text-slate-600 hover:bg-slate-100', isActive && 'bg-slate-100 text-brand-900')}>

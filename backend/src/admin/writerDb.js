@@ -4,7 +4,8 @@
  *
  * Refuses, before connecting:  no DB_WRITE_USER/PASSWORD · the account is hado, root or the read account (DB_USER).
  * Refuses, after SHOW GRANTS:  any server-wide or schema-wide privilege · DELETE, DDL, GRANT OPTION, LOCK, TRIGGER, …
- *                              · any privilege on a table other than auctions, auction_images, auction_notices, blogs.
+ *                              · any privilege on a table other than auctions, auction_images, auction_notices, blogs,
+ *                                auctionhub_pricing_plans.
  * Any refusal → the write routes answer 503 ADMIN_WRITER_UNAVAILABLE. Reasons name privileges, never secrets.
  *
  * Password exchange: MySQL 8 accounts use caching_sha2_password, which needs TLS or the server's RSA public key.
@@ -16,7 +17,8 @@ import { readFileSync } from 'node:fs';
 import mysql from 'mysql2/promise';
 import { memoizeTtl } from '../utils/cache.js';
 
-export const WRITABLE_TABLES = Object.freeze(['auctions', 'auction_images', 'auction_notices', 'blogs']);
+/** Tables the writer MAY have privileges on (none is required). auctionhub_pricing_plans: migration 005, SUPER_ADMIN only. */
+export const WRITABLE_TABLES = Object.freeze(['auctions', 'auction_images', 'auction_notices', 'blogs', 'auctionhub_pricing_plans']);
 const FORBIDDEN_USERS = new Set(['hado', 'root', 'debian-sys-maint']);
 /** Privileges the writer must never hold on any table. Column-level INSERT (...) / UPDATE (...) and SELECT are fine. */
 const FORBIDDEN_PRIVS = ['ALL PRIVILEGES', 'DELETE', 'DROP', 'ALTER', 'CREATE', 'INDEX', 'REFERENCES', 'TRIGGER', 'EVENT',

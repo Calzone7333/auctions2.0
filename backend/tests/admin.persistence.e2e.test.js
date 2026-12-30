@@ -39,6 +39,8 @@ describe('admin Add/Edit → MySQL → admin panel → public site (local test d
     for (const k of Object.keys(process.env)) if (/^(DB_|ADMIN_|AUTH_|JWT_|DETAILS_LOGIN_GATE)/.test(k)) delete process.env[k];
     Object.assign(process.env, {
       NODE_ENV: 'test', CORS_ORIGIN: ORIGIN, MEDIA_BASE_URL: MEDIA,
+      // These tests check that saved links reach the site; who may see them is covered in noticeProtection and auction.details.
+      PREMIUM_ACCESS_REQUIRED: 'false',
       DB_HOST: cfg.host, DB_PORT: String(cfg.port), DB_NAME: cfg.database, DB_USER: TEST_DB.readUser, DB_PASSWORD: cfg.readPassword,
       DB_WRITE_HOST: cfg.host, DB_WRITE_PORT: String(cfg.port), DB_WRITE_NAME: cfg.database,
       DB_WRITE_USER: cfg.user, DB_WRITE_PASSWORD: cfg.password,
@@ -278,7 +280,7 @@ describe('admin Add/Edit → MySQL → admin panel → public site (local test d
   });
 
   test('account-data pages read through auctionhub_admin_ro; the public read account cannot see payments or users', async () => {
-    for (const p of ['/subscriptions', '/payments/summary', '/payments', '/saved']) {
+    for (const p of ['/subscriptions', '/payments/summary', '/payments', '/saved', '/purchases', '/purchases/summary', '/purchases/events?review=true']) {
       const res = await read(p);
       assert.equal(res.status, 200, `${p}: ${JSON.stringify(res.body)}`);
     }
@@ -320,8 +322,10 @@ describe('admin Add/Edit → MySQL → admin panel → public site (local test d
     const res = await send('post', '/auctions', { ...AUCTION, title: 'TESTE2E Catalog count check', listed: true, imageUrl: undefined, noticeUrl: undefined });
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal((await pub('catalog')).body.data.totals.count, before + 1);
-    assert.equal((await pub('pricing')).body.data.available, false, 'pricing switched off → no prices');
-    assert.equal((await pub('pricing')).body.data.reason, 'not_approved');
+    // Plans are shown whatever PRICING_APPROVED says (it gates buying only); this database has no plans table (005).
+    assert.equal((await pub('pricing')).body.data.available, false, 'no plans table → no prices');
+    assert.equal((await pub('pricing')).body.data.reason, 'pricing_not_setup');
+    assert.equal((await pub('pricing')).body.data.checkoutAvailable, false);
   });
 
   test('Delete stays impossible: API 405 for every content table, rows still present', async () => {

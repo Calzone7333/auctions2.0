@@ -8,8 +8,9 @@ import { authService } from '@/services/authService';
 import { REGISTER_FIELDS, toRegisterPayload, validateRegistration } from '@/utils/authValidation';
 import { fieldErrorsFrom, prerequisitesFrom } from '@/utils/apiErrors';
 import { Button, Card, FormAlert, Input, PasswordInput, PasswordStrengthMeter } from '@/components/ui';
-import { FeatureUnavailable } from '@/components/auth/AuthNotices';
+import { FeatureUnavailable, devDetails } from '@/components/auth/AuthNotices';
 import { loginLocation, safeNextParam } from '@/utils/authRedirect';
+import CaptchaField, { useCaptcha } from '@/components/auth/CaptchaField';
 
 const EMPTY = { fullName: '', email: '', password: '', confirmPassword: '' };
 const NOT_CREATED = 'No account was created.';
@@ -34,7 +35,7 @@ export const STATUS_RECHECK_MS = 60_000;
 
 /**
  * Turns a POST /api/auth/register error into field errors and a form-level alert.
- * Contract (backend/src/auth/auth.routes.js): 400 VALIDATION_ERROR · 409 ACCOUNT_EXISTS · 429 RATE_LIMITED
+ * Contract (backend/src/auth/auth.routes.js): 400 VALIDATION_ERROR · 403 REGISTRATION_CLOSED · 409 ACCOUNT_EXISTS · 429 RATE_LIMITED
  * · 503 REGISTRATION_UNAVAILABLE (details = prerequisites) / DATABASE_UNAVAILABLE.
  */
 export function describeRegisterError(err) {
@@ -44,7 +45,10 @@ export function describeRegisterError(err) {
   }
   switch (err?.status) {
     case 400:
+      if (err.code === 'CAPTCHA_INVALID') return { fieldErrors, alert: { title: "The security characters didn't match", body: `A new picture is shown. Type its characters and try again. ${NOT_CREATED}` } };
       return { fieldErrors, alert: { title: 'Please check the highlighted fields', body: Object.keys(fieldErrors).length ? null : err.message } };
+    case 403:
+      return { fieldErrors, alert: { tone: 'warning', title: err.code === 'REGISTRATION_CLOSED' ? "Registration isn't open yet" : "That request wasn't allowed", body: `${err.message} ${NOT_CREATED}` } };
     case 409:
       return {
         fieldErrors,
@@ -53,7 +57,7 @@ export function describeRegisterError(err) {
     case 429:
       return { fieldErrors, alert: { title: 'Too many attempts', body: err.message || 'Please wait a few minutes and try again.' } };
     case 503: {
-      const waitingFor = prerequisitesFrom(err);
+      const waitingFor = devDetails(prerequisitesFrom(err));
       if (err.code === 'REGISTRATION_UNAVAILABLE' && waitingFor.length) {
         return {
           fieldErrors,
@@ -76,6 +80,7 @@ export default function Register() {
   const [alert, setAlert] = useState(null);
   const availability = registrationAvailability({ status: authStatus, loading: statusLoading });
   const unavailable = availability !== 'available'; // closed in every other state
+  const captcha = useCaptcha(!unavailable);
 
   // Pick up the latest status, so the form opens by itself once registration is switched on.
   useEffect(() => {
@@ -92,12 +97,12 @@ export default function Register() {
     initialValues: EMPTY,
     validate: validateRegistration,
     onSubmit: async (values) => {
-      if (unavailable) return; // defence in depth: the button and fields are disabled too
+      if (unavailable || !captcha.ready) return; // defence in depth: the button and fields are disabled too
       setAlert(null);
-      const payload = toRegisterPayload(values);
+      const payload = toRegisterPayload(values, captcha.payload());
       try {
         const res = await authService.register(payload);
-        // 201 { message, nextStep: 'LOGIN', email }: no session is created. Open Login with the email filled in.
+        // 201 { message, nextStep: 'LOGIN', email }: no session and no email code; the member logs in straight away.
         const email = res?.data?.email ?? payload.email;
         form.reset(EMPTY); // don't keep the password in memory
         const login = loginLocation({ next, email, registered: true });
@@ -105,6 +110,7 @@ export default function Register() {
       } catch (err) {
         const { fieldErrors, alert: a } = describeRegisterError(err);
         form.setServerErrors(fieldErrors);
+        captcha.reload(); // each picture is valid for one try
         // Switched off since the page loaded: refresh the status so the whole form closes.
         if (err?.code === 'REGISTRATION_UNAVAILABLE') { reloadStatus(); setAlert({ ...a, closed: true }); } else setAlert(a);
       }
@@ -122,6 +128,9 @@ export default function Register() {
           <p data-testid="registration-checking">Checking registration availability…</p>
         </FormAlert>
       )}
+      {availability === 'available' && authStatus.registration.inviteOnly && (
+        <FormAlert tone="info" title="Invited accounts only" className="mt-6">Registration isn&apos;t open to everyone yet. Use the email address you were invited with.</FormAlert>
+      )}
       {availability === 'error' && (
         <FormAlert tone="warning" title="Registration unavailable" className="mt-6">
           <p data-testid="registration-status-error">{STATUS_ERROR_MESSAGE}</p>
@@ -131,8 +140,8 @@ export default function Register() {
       {availability === 'unavailable' && (
         <FormAlert tone="warning" title="Registration unavailable" className="mt-6">
           <p data-testid="registration-unavailable">{UNAVAILABLE_MESSAGE}</p>
-          {authStatus.registration.waitingFor?.length > 0 && (
-            // Development servers list what's missing; production sends no list.
+          {devDetails(authStatus.registration.waitingFor).length > 0 && (
+            // Development only: production servers send no list, and production builds never show one.
             <FeatureUnavailable className="mt-3" title="Waiting for (development details)" feature={authStatus.registration} />
           )}
         </FormAlert>
@@ -144,7 +153,7 @@ export default function Register() {
           {alert.list && (
             <>
               <p>{alert.list.intro}</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-5">{alert.list.items.map((item) => <li key={item}>{item}</li>)}</ul>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 [overflow-wrap:anywhere]">{alert.list.items.map((item) => <li key={item}>{item}</li>)}</ul>
               <p className="mt-1">{alert.list.outro}</p>
             </>
           )}
@@ -164,9 +173,10 @@ export default function Register() {
             <PasswordStrengthMeter password={form.values.password} context={form.values} />
           </PasswordInput>
           <PasswordInput label="Confirm password" autoComplete="new-password" required {...form.field('confirmPassword')} />
+          <CaptchaField captcha={captcha} disabled={submitting || unavailable} />
         </fieldset>
 
-        <Button type="submit" variant="accent" icon={UserPlus} className="w-full" loading={submitting} disabled={unavailable || !isValid || submitting}>
+        <Button type="submit" variant="accent" icon={UserPlus} className="w-full" loading={submitting} disabled={unavailable || !isValid || !captcha.ready || submitting}>
           {submitting ? 'Creating your account…' : 'Create account'}
         </Button>
         {unavailable && (
@@ -174,8 +184,8 @@ export default function Register() {
             {availability === 'error' ? STATUS_ERROR_MESSAGE : availability === 'checking' ? 'Checking registration availability…' : UNAVAILABLE_MESSAGE}
           </p>
         )}
-        {!unavailable && !isValid && !submitting && (
-          <p className="text-center text-xs text-slate-500">Fill in every field correctly to continue.</p>
+        {!unavailable && (!isValid || !captcha.ready) && !submitting && (
+          <p className="text-center text-xs text-slate-500">Fill in every field, including the security check, to continue.</p>
         )}
       </form>
 

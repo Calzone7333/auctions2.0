@@ -1,5 +1,6 @@
-// POST /api/auth/register (email-free: exactly fullName, email, password, confirmPassword): HTTP tests with mocked
-// prerequisites and repository.
+// POST /api/auth/register (fullName, email, password, confirmPassword + captcha): no email is sent and the member can
+// log in at once. Also the OPTIONAL verify-email / resend-verification endpoints. HTTP tests with mocked
+// prerequisites, repository, captcha and mailer.
 // No database connection is opened anywhere in this file.
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,14 +16,23 @@ const ORIGIN = 'http://localhost:5173';
 const VALID = Object.freeze({
   fullName: '  Asha   Raman ', email: ' Asha.R@Example.COM',
   password: 'Harbour!Lights7', confirmPassword: 'Harbour!Lights7',
+  captchaId: '4f3c0d6e-8b9a-4c1d-9e2f-0a1b2c3d4e5f', captchaAnswer: 'GOOD',
 });
 
 /** In-memory stand-ins that record every call. */
-function makeMocks({ missing = [], emailTaken = false, dupOnInsert = false } = {}) {
-  const calls = { prereq: 0, lookups: [], created: [] };
+function makeMocks({ missing = [], verifyMissing = missing, emailTaken = false, dupOnInsert = false, mailFails = false, stored = null, pending = null } = {}) {
+  const calls = { prereq: 0, lookups: [], created: [], mails: [], captchas: [], verified: [], pendingLookups: [], replaced: [] };
   return {
     calls,
     checkPrerequisites: async () => { calls.prereq++; return missing; },
+    checkVerificationPrerequisites: async () => verifyMissing,
+    captcha: {
+      create: () => ({ id: VALID.captchaId, image: 'data:image/svg+xml;base64,', expiresInSeconds: 300 }),
+      verify: (id, answer) => { calls.captchas.push([id, answer]); return answer === 'GOOD'; },
+    },
+    verificationMailer: {
+      async sendVerificationEmail(m) { if (mailFails) throw Object.assign(new Error('smtp down'), { code: 'ECONNECTION' }); calls.mails.push(m); },
+    },
     accounts: {
       emailExists: async (email) => { calls.lookups.push(email); return emailTaken; },
       createAccount: async (row) => {
@@ -30,6 +40,10 @@ function makeMocks({ missing = [], emailTaken = false, dupOnInsert = false } = {
         calls.created.push(row);
         return 99;
       },
+      findVerification: async () => stored,
+      markEmailVerified: async (id, code) => { calls.verified.push([id, code]); return stored?.code === code; },
+      findPendingRegistration: async (email, cooldown) => { calls.pendingLookups.push([email, cooldown]); return pending; },
+      replaceVerificationCode: async (id, code) => { calls.replaced.push([id, code]); return true; },
     },
   };
 }
@@ -110,8 +124,9 @@ describe('validation (400, field-level details matching the frontend field names
     const res = await register(makeApp(m), {});
     assert.equal(res.status, 400);
     assert.equal(res.body.code, 'VALIDATION_ERROR');
-    for (const f of ['fullName', 'email', 'password', 'confirmPassword']) assert.ok(fieldsOf(res).includes(f), f);
-    assert.equal(res.body.details.length, 4, 'exactly the four registration fields');
+    for (const f of ['fullName', 'email', 'password', 'confirmPassword', 'captchaId', 'captchaAnswer']) assert.ok(fieldsOf(res).includes(f), f);
+    assert.equal(res.body.details.length, 6, 'the four registration fields and the captcha');
+    assert.equal(m.calls.captchas.length, 0, 'an invalid body does not use up the captcha');
     assert.equal(m.calls.prereq, 0);
   });
 
@@ -177,6 +192,25 @@ describe('validation (400, field-level details matching the frontend field names
   });
 });
 
+describe('registration closed to the public', () => {
+  const closed = { registration: { open: false, allowedEmails: new Set(['divya@example.invalid']) } };
+  test('403 before the email is looked up; an invited email (any capitals) may register', async () => {
+    const m = makeMocks();
+    const res = await register(makeApp(m, closed), VALID);
+    assert.equal(res.status, 403); assert.equal(res.body.code, 'REGISTRATION_CLOSED');
+    assert.equal(m.calls.lookups.length, 0); assert.equal(m.calls.created.length, 0);
+    assert.equal((await register(makeApp(m, closed), { ...VALID, email: 'Divya@Example.invalid' })).status, 201);
+  });
+  test('/status tells the form; production is closed by default, other environments open', async () => {
+    const status = async (c) => (await request(makeApp(makeMocks(), c)).get('/api/auth/status')).body.data.registration;
+    assert.deepEqual([(await status(closed)).available, (await status(closed)).inviteOnly], [true, true]);
+    assert.equal((await status({ registration: { open: false, allowedEmails: new Set() } })).available, false);
+    const open = (e) => readAuthConfig(e).registration.open;
+    assert.deepEqual([open({ NODE_ENV: 'production' }), open({ NODE_ENV: 'production', REGISTRATION_ENABLED: 'yes' }), open({ NODE_ENV: 'production', REGISTRATION_ENABLED: 'true' }), open({ NODE_ENV: 'development' }), open({ REGISTRATION_ENABLED: 'false' })],
+      [false, false, true, true, false]);
+  });
+});
+
 describe('missing prerequisites (503, nothing read or written)', () => {
   const ALL_MISSING = [
     { code: 'SHARED_ACCOUNTS_NOT_APPROVED', message: 'shared-account approval from the owner (AUTH_SHARED_ACCOUNTS_APPROVED)' },
@@ -235,12 +269,12 @@ describe('successful registration (all prerequisites mocked as met)', () => {
     res = await register(makeApp(m), VALID);
   });
 
-  test('201 with message, nextStep LOGIN and the normalised email; no id, hash, token or cookie', () => {
+  test('201 with message, nextStep LOGIN and the normalised email; no id, hash, code, token or cookie', () => {
     assert.equal(res.status, 201);
     assert.deepEqual(Object.keys(res.body.data).sort(), ['email', 'message', 'nextStep']);
     assert.equal(res.body.data.nextStep, 'LOGIN');
     assert.equal(res.body.data.email, 'asha.r@example.com');
-    assert.match(res.body.data.message, /Account created/);
+    assert.match(res.body.data.message, /^Account created\. You can now log in\.$/);
     assert.doesNotMatch(JSON.stringify(res.body), /\$2[aby]\$|Harbour|token/i);
     assert.ok(!(res.headers['set-cookie'] ?? []).some((c) => c.startsWith('ah_rt=')), 'registration does not sign the user in');
   });
@@ -250,6 +284,11 @@ describe('successful registration (all prerequisites mocked as met)', () => {
     assert.deepEqual(Object.keys(row).sort(), ['email', 'fullName', 'passwordHash']);
     assert.equal(row.fullName, 'Asha Raman');
     assert.equal(row.email, 'asha.r@example.com');
+  });
+
+  test('no email is sent; the captcha was checked once', () => {
+    assert.deepEqual(m.calls.mails, []);
+    assert.deepEqual(m.calls.captchas, [[VALID.captchaId, 'GOOD']]);
   });
 
   test('password stored as Spring-compatible $2a$ bcrypt that verifies', async () => {
@@ -262,21 +301,148 @@ describe('successful registration (all prerequisites mocked as met)', () => {
 
 });
 
-test('POST /api/auth/verify-email no longer exists', async () => {
-  const app = makeApp(makeMocks());
-  app.use((_req, res) => res.status(404).json({ success: false, code: 'NOT_FOUND' }));
-  const { token, cookie } = await getCsrf(app);
-  const res = await request(app).post('/api/auth/verify-email').set('Origin', ORIGIN).set('Cookie', cookie).set('X-CSRF-Token', token).send({ token: 'x'.repeat(43) });
-  assert.equal(res.status, 404);
+describe('captcha (as in the other application: required, checked after the body is valid)', () => {
+  test('wrong answer → 400 CAPTCHA_INVALID; nothing looked up or created', async () => {
+    const m = makeMocks();
+    const res = await register(makeApp(m), { ...VALID, captchaAnswer: 'WRONG' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.code, 'CAPTCHA_INVALID');
+    assert.equal(m.calls.prereq, 0); assert.equal(m.calls.lookups.length, 0); assert.equal(m.calls.created.length, 0);
+  });
+
+  test('GET /captcha returns a picture and is never cached', async () => {
+    const res = await request(makeApp(makeMocks())).get('/api/auth/captcha');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.id, VALID.captchaId);
+    assert.match(res.body.data.image, /^data:image\/svg\+xml;base64,/);
+    assert.equal(res.headers['cache-control'], 'no-store');
+  });
+});
+
+test('registration does not depend on SMTP: created although verification email is unavailable', async () => {
+  const m = makeMocks({ mailFails: true, verifyMissing: [{ code: 'SMTP_NOT_CONFIGURED', message: 'email' }] });
+  const res = await register(makeApp(m), VALID);
+  assert.equal(res.status, 201); assert.equal(res.body.data.nextStep, 'LOGIN');
+  assert.equal(m.calls.created.length, 1);
+});
+
+describe('POST /api/auth/verify-email (the other application\'s verify-signup-otp)', () => {
+  async function verify(app, body) {
+    const { token, cookie } = await getCsrf(app);
+    return request(app).post('/api/auth/verify-email').set('Origin', ORIGIN).set('Cookie', cookie).set('X-CSRF-Token', token).send(body);
+  }
+  const STORED = { id: 99, fullName: 'Asha Raman', emailVerified: false, code: '042917' };
+
+  test('right code → 200, nextStep LOGIN, the row is marked verified with that code', async () => {
+    const m = makeMocks({ stored: STORED });
+    const res = await verify(makeApp(m), { email: ' Asha.R@Example.com ', code: '042 917' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.data.nextStep, 'LOGIN');
+    assert.deepEqual(m.calls.verified, [[99, '042917']]);
+  });
+
+  test('wrong code, unknown email or no code stored → the same 400 INVALID_CODE; nothing written', async () => {
+    for (const [stored, code] of [[STORED, '042918'], [null, '042917'], [{ ...STORED, code: null }, '042917']]) {
+      const m = makeMocks({ stored });
+      const res = await verify(makeApp(m), { email: 'asha.r@example.com', code });
+      assert.equal(res.status, 400); assert.equal(res.body.code, 'INVALID_CODE');
+      assert.equal(m.calls.verified.length, 0);
+    }
+  });
+
+  test('already verified → 400 EMAIL_ALREADY_VERIFIED; malformed code → 400 VALIDATION_ERROR', async () => {
+    const m = makeMocks({ stored: { ...STORED, emailVerified: true, code: null } });
+    assert.equal((await verify(makeApp(m), { email: 'asha.r@example.com', code: '042917' })).body.code, 'EMAIL_ALREADY_VERIFIED');
+    const bad = await verify(makeApp(m), { email: 'asha.r@example.com', code: '42917' });
+    assert.equal(bad.status, 400); assert.equal(bad.body.code, 'VALIDATION_ERROR');
+  });
+
+  test('prerequisites missing → 503, nothing read', async () => {
+    const m = makeMocks({ verifyMissing: [{ code: 'SMTP_NOT_CONFIGURED', message: 'email' }], stored: STORED });
+    const res = await verify(makeApp(m), { email: 'asha.r@example.com', code: '042917' });
+    assert.equal(res.status, 503); assert.equal(res.body.code, 'VERIFICATION_UNAVAILABLE'); assert.equal(m.calls.verified.length, 0);
+  });
+
+  test('guessing is rate-limited per email (5 per 15 minutes in production)', async () => {
+    const m = makeMocks({ stored: STORED });
+    const app = makeApp(m, { verifyRateLimit: { windowMs: 60_000, perIp: 100, perEmail: 2 } });
+    for (let i = 0; i < 2; i += 1) assert.equal((await verify(app, { email: 'asha.r@example.com', code: '000000' })).status, 400);
+    assert.equal((await verify(app, { email: 'asha.r@example.com', code: '042917' })).status, 429);
+  });
+});
+
+describe('POST /api/auth/resend-verification (send a new code)', () => {
+  async function resend(app, body) {
+    const { token, cookie } = await getCsrf(app);
+    return request(app).post('/api/auth/resend-verification').set('Origin', ORIGIN).set('Cookie', cookie).set('X-CSRF-Token', token).send(body);
+  }
+  const BODY = { email: ' Asha.R@Example.com ', captchaId: VALID.captchaId, captchaAnswer: 'GOOD' };
+  const PENDING = { id: 99, fullName: 'Asha Raman', coolingDown: false };
+
+  test('pending Auctions2.0 registration → a new 6-digit code replaces the old one and is emailed', async () => {
+    const m = makeMocks({ pending: PENDING });
+    const res = await resend(makeApp(m), BODY);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(m.calls.pendingLookups, [['asha.r@example.com', 60]]);
+    assert.equal(m.calls.replaced.length, 1);
+    const [id, code] = m.calls.replaced[0];
+    assert.equal(id, 99); assert.match(code, /^\d{6}$/);
+    assert.deepEqual(m.calls.mails, [{ to: 'asha.r@example.com', fullName: 'Asha Raman', code }]);
+    assert.ok(!JSON.stringify(res.body).includes(code), 'the code is only in the email');
+  });
+
+  test('unknown, verified, other-application or cooling-down account → the SAME answer, nothing written or sent', async () => {
+    const sent = await resend(makeApp(makeMocks({ pending: PENDING })), BODY);
+    for (const pending of [null, { ...PENDING, coolingDown: true }]) {
+      const m = makeMocks({ pending });
+      const res = await resend(makeApp(m), BODY);
+      assert.equal(res.status, 200);
+      assert.deepEqual(res.body, sent.body);
+      assert.equal(m.calls.replaced.length, 0); assert.equal(m.calls.mails.length, 0);
+    }
+  });
+
+  test('email failure is not revealed (same answer)', async () => {
+    const ok = await resend(makeApp(makeMocks({ pending: PENDING })), BODY);
+    const res = await resend(makeApp(makeMocks({ pending: PENDING, mailFails: true })), BODY);
+    assert.equal(res.status, 200); assert.deepEqual(res.body, ok.body);
+  });
+
+  test('captcha required (wrong → 400 CAPTCHA_INVALID, nothing looked up); strict body', async () => {
+    const m = makeMocks({ pending: PENDING });
+    const bad = await resend(makeApp(m), { ...BODY, captchaAnswer: 'BAD' });
+    assert.equal(bad.status, 400); assert.equal(bad.body.code, 'CAPTCHA_INVALID');
+    assert.equal(m.calls.pendingLookups.length, 0);
+    const extra = await resend(makeApp(m), { ...BODY, role: 'ADMIN' });
+    assert.equal(extra.status, 400); assert.equal(extra.body.code, 'VALIDATION_ERROR');
+    const none = await resend(makeApp(m), { email: 'asha.r@example.com' });
+    assert.equal(none.status, 400);
+  });
+
+  test('CSRF required; prerequisites missing → 503, nothing read', async () => {
+    const m = makeMocks({ pending: PENDING });
+    const noCsrf = await request(makeApp(m)).post('/api/auth/resend-verification').set('Origin', ORIGIN).send(BODY);
+    assert.equal(noCsrf.status, 403);
+    const off = makeMocks({ pending: PENDING, verifyMissing: [{ code: 'SMTP_NOT_CONFIGURED', message: 'email' }] });
+    assert.equal((await resend(makeApp(off), BODY)).status, 503);
+    assert.equal(off.calls.pendingLookups.length, 0);
+  });
+
+  test('rate-limited per email', async () => {
+    const app = makeApp(makeMocks({ pending: null }));
+    let last;
+    for (let i = 0; i < 31; i += 1) last = await resend(app, BODY);
+    assert.equal(last.status, 429); assert.equal(last.body.code, 'RATE_LIMITED');
+  });
 });
 
 test('database down during duplicate check → 503 DATABASE_UNAVAILABLE', async () => {
   const m = makeMocks();
-  m.accounts.emailExists = async () => { throw Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:12770'), { code: 'ECONNREFUSED' }); };
+  m.accounts.emailExists = async () => { throw Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3306'), { code: 'ECONNREFUSED' }); };
   const res = await register(makeApp(m), VALID);
   assert.equal(res.status, 503);
   assert.equal(res.body.code, 'DATABASE_UNAVAILABLE');
-  assert.doesNotMatch(JSON.stringify(res.body), /127\.0\.0\.1|12770/);
+  assert.doesNotMatch(JSON.stringify(res.body), /127\.0\.0\.1|3306/);
 });
 
 test('rate limit → 429 RATE_LIMITED after the configured number of attempts', async () => {

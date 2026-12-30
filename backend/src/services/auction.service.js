@@ -1,7 +1,8 @@
 import { query } from '../config/db.js';
 import { env } from '../config/env.js';
 import { cached } from '../utils/cache.js';
-import { buildListQuery, statusSql, resolveSort } from './auctionQuery.js';
+import { noticeIndex } from '../media/noticeIndex.js';
+import { buildListQuery, filtersPastInfo, statusSql, resolveSort } from './auctionQuery.js';
 import {
   CARD_COLUMNS, DETAIL_COLUMNS, CATEGORY_RULES, OTHER_CATEGORY, POSSESSION_LABELS,
   RESIDENTIAL_SUBTYPES, addDaysIST, canonicalCity, categorySql, residentialSubtypeSql, cleanText, normalizePossession, nowIST, toCard, toDetail,
@@ -89,7 +90,9 @@ export async function getPublicFilters() {
   return { ...f, cities: f.cities.map(({ variants, ...c }) => c) };
 }
 
-export async function listAuctions(filters) {
+/** @param opts.member the caller has Premium: no limits on finished auctions. Default: public, limited while Premium is required. */
+export async function listAuctions(filters, { member = false } = {}) {
+  const publicOnly = env.premiumAccessRequired && !member;
   const now = nowIST();
   let cityVariants;
   if (filters.city) {
@@ -97,9 +100,9 @@ export async function listAuctions(filters) {
     const want = canonicalCity(filters.city);
     cityVariants = cities.find((c) => c.value === want)?.variants ?? [];
   }
-  const placeholders = await getPlaceholderImages();
+  const [placeholders, isNotice] = await Promise.all([getPlaceholderImages(), noticeIndex.noticeTest()]);
   const { where, params, orderBy, orderParams } = buildListQuery(filters, {
-    now, cityVariants, placeholders: [...placeholders], mediaConfigured: Boolean(env.mediaBaseUrl),
+    now, cityVariants, placeholders: [...placeholders], mediaConfigured: Boolean(env.mediaBaseUrl), publicOnly,
   });
   const offset = (filters.page - 1) * filters.limit;
 
@@ -110,14 +113,16 @@ export async function listAuctions(filters) {
 
   const t = Number(total);
   return {
-    items: rows.map((r) => toCard(r, { now, placeholders })),
-    meta: { page: filters.page, limit: filters.limit, total: t, totalPages: Math.max(1, Math.ceil(t / filters.limit)), sort: resolveSort(filters), status: filters.status },
+    items: rows.map((r) => toCard(r, { now, placeholders, isNotice })),
+    meta: { page: filters.page, limit: filters.limit, total: t, totalPages: Math.max(1, Math.ceil(t / filters.limit)), sort: resolveSort(filters), status: filters.status,
+      // Finished auctions were left out because they can't be filtered by price or date without Premium.
+      ...(publicOnly && filtersPastInfo(filters) && ['past', 'all'].includes(filters.status) ? { pastFiltersLocked: true } : {}) },
   };
 }
 
 export async function getFeatured(limit) {
   const now = nowIST();
-  const placeholders = await getPlaceholderImages();
+  const [placeholders, isNotice] = await Promise.all([getPlaceholderImages(), noticeIndex.noticeTest()]);
   const ph = placeholders.size ? [...placeholders] : [''];
   const up = statusSql('upcoming', now);
   const rows = await query(
@@ -127,7 +132,7 @@ export async function getFeatured(limit) {
       LIMIT ?`,
     [...up.params, ph, limit],
   );
-  return rows.map((r) => toCard(r, { now, placeholders }));
+  return rows.map((r) => toCard(r, { now, placeholders, isNotice }));
 }
 
 export const getStats = () =>
@@ -165,12 +170,13 @@ export async function getAuction(idOrPropertyId) {
     isNumeric ? [idOrPropertyId, idOrPropertyId] : [idOrPropertyId],
   );
   if (!row) return null;
-  const [images, notices, placeholders] = await Promise.all([
+  const [images, notices, placeholders, isNotice] = await Promise.all([
     query('SELECT image_url AS u FROM auction_images WHERE auction_id = ?', [row.id]),
     query('SELECT notice_url AS u FROM auction_notices WHERE auction_id = ?', [row.id]),
     getPlaceholderImages(),
+    noticeIndex.noticeTest(),
   ]);
-  const detail = toDetail(row, { images: images.map((r) => r.u), notices: notices.map((r) => r.u), placeholders, now: nowIST() });
+  const detail = toDetail(row, { images: images.map((r) => r.u), notices: notices.map((r) => r.u), placeholders, isNotice, now: nowIST() });
   // Bank contact text can name individual officers. It is published only when the owner has
   // explicitly allowed it (SHOW_BANK_CONTACT_DETAILS=true, decision D4); otherwise the field is withheld.
   if (!env.showBankContactDetails) {

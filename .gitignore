@@ -6,3 +6,16 @@ dist/
 *.log
 .DS_Store
 db-schema-report.md
+
+# Deployment work folders the workflow creates on the server when APP_ROOT is also a git checkout
+# (deploy/remote-*.sh). Keeps `git status` on the server readable; none of these belong in the repo.
+/state/
+/logs/
+/incoming/
+/backups/
+/releases/
+/shared/
+/current
+/frontend-releases/
+/frontend-backups/
+/.deploy-*

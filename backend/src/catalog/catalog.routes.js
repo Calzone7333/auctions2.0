@@ -31,12 +31,16 @@ export function createCatalogRouter({ service = createCatalogService() } = {}) {
   return router;
 }
 
-/** /api/pricing: public, read-only. Plans from the owner-approved backend config, or { available: false }. */
-export function createPricingRouter({ source = createPricingSource({ log: (l) => console.warn(l) }) } = {}) {
+/**
+ * /api/pricing: public, read-only. Plans published by a SUPER_ADMIN in the admin panel (auctionhub_pricing_plans),
+ * or { available: false, reason }. `no-cache`: browsers revalidate every time (cheap, via the ETag), so a price an admin
+ * changes is never shown stale next to a checkout that charges the new amount. The server-side copy is cleared on save.
+ */
+export function createPricingRouter({ checkoutReady, source = createPricingSource({ log: (l) => console.warn(l), checkoutReady }) } = {}) {
   const router = Router();
   router.use(limiter());
   router.get('/', validate(z.strictObject({})), asyncHandler(async (_req, res) => {
-    publicCache(res, 300);
+    res.set('Cache-Control', 'no-cache');
     ok(res, await source());
   }));
   return router;

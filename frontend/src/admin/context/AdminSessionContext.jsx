@@ -39,3 +39,19 @@ export const useWriteAccess = () => {
   if (!f.writerReady) return { canWrite: false, reason: 'The restricted database account for changes is not set up yet, so nothing can be saved.' };
   return f.writes === true ? { canWrite: true, reason: null } : { canWrite: false, reason: 'Saving is not available.' };
 };
+
+/**
+ * Whether this administrator can change PRICING PLANS right now, and if not, why. Pricing has its own switch
+ * (ADMIN_PRICING_WRITES_APPROVED), independent of ADMIN_WRITES_APPROVED, and is SUPER_ADMIN only. From the server's
+ * session; the server re-checks on every save.
+ */
+export const usePricingWriteAccess = () => {
+  const session = useAdminSession();
+  const preview = useDevPreview();
+  const f = session?.features ?? {};
+  if (import.meta.env.DEV && preview) return { canWrite: false, reason: 'The development preview has no signed-in administrator, so it can never save. Changing pricing plans needs a SUPER_ADMIN sign-in.' };
+  if (session?.admin?.role !== 'SUPER_ADMIN') return { canWrite: false, reason: 'Only SUPER_ADMIN accounts can change pricing plans. You can view them.' };
+  if (!f.pricingWritesApproved) return { canWrite: false, reason: 'Changing pricing plans is switched off until the owner approves it (ADMIN_PRICING_WRITES_APPROVED). Nothing you enter here is saved.' };
+  if (!f.writerReady) return { canWrite: false, reason: 'The restricted database account for changes is not set up yet, so nothing can be saved.' };
+  return f.pricingWrites === true ? { canWrite: true, reason: null } : { canWrite: false, reason: 'Saving is not available.' };
+};

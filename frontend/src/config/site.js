@@ -34,6 +34,10 @@ export const PATHS = {
   assetGroup: (slug = ':group') => `/machinery-vehicles/${slug}`,
   gold: '/gold',
   pricing: '/pricing',
+  /** Checkout for one plan (id = the plan's slug from GET /api/pricing). Guests sign in from here and come back. */
+  checkout: (planId = ':planId') => `/checkout/${planId}`,
+  /** After a payment: ?order=<order id>. The status shown always comes from the backend. */
+  paymentResult: '/payment/result',
   categories: '/categories',
   banks: '/banks',
   locations: '/locations',
@@ -46,6 +50,7 @@ export const PATHS = {
   membership: '/membership',
   login: '/login',
   register: '/register',
+  verifyEmail: '/verify-email',
   forgotPassword: '/forgot-password',
   resetPassword: '/reset-password',
   dashboard: '/dashboard',
@@ -75,8 +80,8 @@ export const NAV = [
     links: ASSET_GROUPS.map((g) => ({ label: g.name, to: PATHS.assetGroup(g.slug), icon: g.icon })),
   },
   { label: 'Gold', to: PATHS.gold },
-  // `highlight`: rendered as a subtle gold pill in the header (pricing is a key destination).
-  { label: 'Pricing', to: PATHS.pricing, highlight: true },
+  // Pricing: a plain top-level item, styled like Gold. Plans and amounts live only on the Pricing page (from the backend).
+  { label: 'Pricing', to: PATHS.pricing },
 ];
 
 /** Secondary links (header utility row and mobile menu). */

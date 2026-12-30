@@ -10,6 +10,7 @@
 export const AUDIT_ACTIONS = Object.freeze([
   'auction.create', 'auction.update', 'auction.images.add', 'auction.images.update', 'auction.notices.add', 'auction.notices.update',
   'blog.create', 'blog.update',
+  'pricing.create', 'pricing.update',
 ]);
 
 export function createLogAuditSink(log = (line) => console.info(line)) {

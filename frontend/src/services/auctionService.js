@@ -13,6 +13,8 @@ const clean = (params = {}) =>
 export const auctionService = {
   /** → { data: Auction[], meta: { page, limit, total, totalPages, sort, status } } */
   list: (params) => api.get('/auctions', { params: clean(params) }),
+  /** The same list for Premium members, with past auctions' prices and dates. Used when `list` marks items pastLocked. */
+  members: (params) => withAuth((headers) => api.get('/auctions/members', { params: clean(params), headers })),
   /** → { data: Auction[] }: soonest upcoming auctions with a reserve price */
   featured: (limit = 6) => api.get('/auctions/featured', { params: { limit } }),
   /** → { data: { activeListings, upcomingAuctions, next7Days, cities, banks, categories[] } } */
@@ -29,6 +31,6 @@ export const auctionService = {
   },
   /** id or property_id → { data: AuctionDetail } */
   getById: (id) => api.get(`/auctions/${encodeURIComponent(id)}`),
-  /** Signed-in only: full details when the public endpoint answers access:"preview" (login-gated details). */
+  /** Signed-in only: full details when the public endpoint answers access:"preview" (login-gated or Premium details). */
   getFull: (id) => withAuth((headers) => api.get(`/auctions/${encodeURIComponent(id)}/full`, { headers })),
 };

@@ -8,7 +8,9 @@
 --   - no foreign key to `users` or any other existing table (no lock on them, nothing cascades);
 --   - no ALTER, DROP, INSERT, UPDATE or DELETE on any existing table;
 --   - no rows are inserted: the table starts EMPTY. There is no default administrator and no
---     default password. Accounts are provisioned later, one at a time, in a separately approved step.
+--     default password. The FIRST account (SUPER_ADMIN) is created by the owner on the one-time
+--     setup page (/admin/setup, only while this table is empty and ADMIN_SETUP_KEY is set); any
+--     further account only with scripts/provision-admin.js. There is no public admin registration.
 --   - no database user or GRANT is created here (see the commented block at the end).
 --
 -- Sign-in is email + password (bcrypt), with lock-out, forced first password change and
@@ -42,13 +44,15 @@ CREATE TABLE auctionhub_admins (
 
   -- Panel role, separate from users.role. Least privilege by default.
   --   VIEWER      read-only panel access
-  --   ADMIN       read access plus approved write features (none exist yet)
-  --   SUPER_ADMIN may manage other admin accounts (provisioning, disabling)
+  --   ADMIN       read access; add/edit/publish auctions and blogs when ADMIN_WRITES_APPROVED is on
+  --   SUPER_ADMIN everything ADMIN may do, plus pricing plans when ADMIN_PRICING_WRITES_APPROVED is on
+  --   Nobody can delete through the panel. Accounts are created, reset and unlocked only on the
+  --   server's command line (scripts/provision-admin.js), never through the panel or an API.
   role                 ENUM('VIEWER','ADMIN','SUPER_ADMIN') NOT NULL DEFAULT 'VIEWER',
 
   -- Account status. New accounts start DISABLED and must be activated deliberately.
   status               ENUM('ACTIVE','DISABLED') NOT NULL DEFAULT 'DISABLED',
-  must_change_password TINYINT(1)   NOT NULL DEFAULT 1,     -- forced on first sign-in after provisioning
+  must_change_password TINYINT(1)   NOT NULL DEFAULT 1,     -- 1 = forced change at next sign-in (provisioned or reset); 0 for the setup-page account
 
   -- Brute-force protection (per account; the API also rate-limits per IP).
   failed_login_count   SMALLINT UNSIGNED NOT NULL DEFAULT 0,
@@ -63,7 +67,7 @@ CREATE TABLE auctionhub_admins (
   last_login_at        DATETIME(6)  NULL,                   -- UTC; no IP address or device stored
   disabled_at          DATETIME(6)  NULL,                   -- UTC
   disabled_reason      VARCHAR(64)  NULL,                   -- short code, e.g. offboarded | lockout | security
-  created_by           BIGINT       NULL,                   -- the SUPER_ADMIN who provisioned it; NULL for the first (DBA-provisioned) account
+  created_by           BIGINT       NULL,                   -- the admin who provisioned it; NULL for the first account (setup page) and script-created ones
   created_at           DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at           DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
 
