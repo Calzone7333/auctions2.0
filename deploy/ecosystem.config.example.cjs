@@ -1,15 +1,14 @@
-// EXAMPLE ONLY: used once, by hand, during initial setup (deploy/README.md, step 6). The workflow never
-// reads, copies or starts this file and never creates PM2 processes.
-// Copy it to /home/prakash/apps/auctions2.0/shared/ecosystem.config.cjs on the server, check the
-// name, then: pm2 start /home/prakash/apps/auctions2.0/shared/ecosystem.config.cjs
-// Secrets do NOT belong here: the backend reads them from current/.env (a symlink to shared/.env).
+// EXAMPLE ONLY, for reference or for rebuilding the server by hand. The "auctions2.0" process already exists on the
+// server and must not be recreated for a deploy: the workflow only restarts it, and never reads or copies this file.
+// <APP_ROOT> is the application folder on the server. Secrets do NOT belong here: the backend reads them from
+// <APP_ROOT>/backend/.env, which deploys never touch. That file also sets PORT=5001.
 module.exports = {
   apps: [
     {
-      name: 'auctionhub-api', // must equal the PM2_APP_NAME repository variable; must not clash with other apps
-      cwd: '/home/prakash/apps/auctions2.0/current', // the symlink, NOT a releases/<id> folder
+      name: 'auctions2.0', // the workflow restarts exactly this name
+      cwd: '<APP_ROOT>/backend', // the backend folder itself: no releases/ folder, no "current" symlink
       script: 'src/server.js',
-      node_args: '--env-file-if-exists=.env', // same as `npm start`; .env -> shared/.env (needs Node 22.9+)
+      node_args: '--env-file-if-exists=.env', // same as `npm start` (needs Node 22.9+)
       exec_mode: 'fork',
       instances: 1,
       autorestart: true,

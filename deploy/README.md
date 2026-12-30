@@ -1,186 +1,108 @@
-# AuctionHub CI/CD (GitHub Actions → Ubuntu server)
+# Madras Auction (auctions2.0): CI and deployment
 
 Workflow: [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Server-side scripts: [`remote-backend.sh`](remote-backend.sh) and [`remote-frontend.sh`](remote-frontend.sh). The workflow pipes these scripts over SSH; they are not stored on the server.
 
-## What it does
+This repository is public. In this guide, `<APP_ROOT>` is the application folder on the server, `<WEB_ROOT>` the folder the web server publishes, and `<deploy-user>` the server account used for deploys. Keep real addresses, account names and passwords out of the repository.
+
+## When it deploys
 
 | Event | What runs |
 |---|---|
-| Pull request to `main` | Frontend tests and build, backend tests. The server is never contacted. |
-| Push to `main` | The same CI. Then, **only if the repository variable `DEPLOY_ENABLED` is `true`**, it deploys the parts whose runtime files differ from what the server runs. |
-| Manual run (Actions → *CI and deploy* → *Run workflow*) | Choose `target` (changed / frontend / backend / both) and `dry_run`, which defaults to **on**. A dry run connects and runs every server check but changes nothing. It is allowed even while `DEPLOY_ENABLED` is off. |
+| Push to a feature branch | Nothing |
+| Pull request to `main` | Tests and builds only. The server is never contacted. |
+| Push or merge to `main` | Tests and builds. It deploys **only if** the repository variable `DEPLOY_ENABLED` is `true` and every test passed. |
+| Manual run on `main`, `dry_run` on (**the default**) | Tests, then the server checks. Nothing on the server changes. |
+| Manual run on `main`, `dry_run` off | Deploys **only if** `DEPLOY_ENABLED` is `true`. Otherwise it stops after the tests. |
+| Manual run on any other branch | Tests and builds only |
 
-Jobs: `frontend-ci` and `backend-ci` run in parallel. `plan` then reads the commits deployed on the server from `state/*.sha` (read-only). After that, `deploy-frontend` and `deploy-backend` run independently.
+- `DEPLOY_ENABLED` must be a **repository variable**, not an environment variable: the decision is made before environment settings load. Unset means off.
+- `DEPLOY_PAUSED` set to `true` is an extra stop. It blocks deploys and dry runs even when `DEPLOY_ENABLED` is `true`.
 
-- **"Changed" is measured against the server, not the previous push.** A frontend-only change never restarts the backend. A skipped or failed run is caught up by the next one. Backend docs, tests and migrations are not runtime files, so changing only those deploys nothing.
-- **Frontend:**
-  1. The build is tested, built and packaged on GitHub. Nothing reaches the server unless the build succeeds.
-  2. On the server, the package's checksum is verified and it is unpacked into `APP_ROOT/frontend-releases/<id>`. The script checks that `index.html` exists and every `/assets/...` file it references is present.
-  3. `/var/www/auctions2.0` is backed up to `APP_ROOT/frontend-backups/` (the last 5 are kept).
-  4. New files are copied in, and `index.html` is swapped last, atomically, so visitors never get a page that points to missing files.
-  5. Nothing in the web root is deleted. Old hashed assets stay, which is harmless. `.htaccess` and `.well-known/` are never written.
-- **Backend:**
-  1. The package contains `src`, `scripts`, `package.json` and `package-lock.json` only. It has no tests, docs or migrations, and **no `.env`**: CI fails if one is found.
-  2. On the server the package is installed as `APP_ROOT/releases/<id>` using `npm ci --omit=dev --ignore-scripts`. Its `.env` is a symlink to `APP_ROOT/shared/.env`, which the deploy never writes. The script then syntax-checks the code.
-  3. The `current` symlink is switched atomically.
-  4. **Only** the PM2 process whose name equals `PM2_APP_NAME` is restarted, by its exact PM2 id, never `all` or a namespace. It is restarted without `--update-env`.
-  5. The deploy waits until that process is online and running from the new folder, and `http://127.0.0.1:5001/api/health` answers 200. It checks on the server itself, not through the public domain, because the SSH host and the domain may not share an IP.
-  6. If the health check fails, the deploy switches back to the previous release, restarts, re-checks, and fails the job.
-  7. The last 5 releases are kept.
-- **Logs:**
-  - The GitHub job log and step summary.
-  - `APP_ROOT/logs/deploy.log` on the server.
-  - The PM2 process environment, which contains secrets, is parsed on the server and never printed.
+## What a deploy does
+
+Only the parts whose runtime files differ from what the server runs are deployed. Changes to docs, tests or migrations deploy nothing.
+
+**Backend.** The PM2 process `auctions2.0` runs directly from `<APP_ROOT>/backend`, on port 5001. There is no `releases/` folder and no `current` link.
+
+1. The package holds `src`, `scripts`, `package.json` and `package-lock.json` only: no tests, docs, migrations or `.env`.
+2. The script finds the PM2 process and refuses to go on if it is missing, runs from another folder, or uses another port.
+3. The package is checked and its dependencies are installed in a staging folder. The running site isn't touched yet.
+4. `src`, `scripts`, `package*.json` and `node_modules` are swapped into the backend folder. The previous ones go to `<APP_ROOT>/backups/backend-<id>/` (the last 3 are kept). **`.env` and every other file in the folder are never touched.**
+5. Only that PM2 process is restarted, by its exact id, keeping its own environment.
+6. If it doesn't come up healthy, the previous files are put back, the process is restarted again, and the run fails. A healthy process whose database is down counts as deployed; the final check then fails the run.
+
+**Frontend.** The build is checked on the server, the web root is backed up to `<APP_ROOT>/frontend-backups/` (the last 5 are kept), and the new files are copied in with `index.html` last. Nothing in the web root is deleted, and `.htaccess` and `.well-known/` are never written.
+
+**Afterwards** the workflow checks the API on the server, that each deployed part reports this commit, and that the public site, its files and its listings load.
 
 **It never:**
 - uses `sudo`;
-- runs SQL or migrations, or runs `provision-admin.js`;
-- creates database users or grants;
-- creates, edits or ships `.env`, or sets approval switches such as `AUTH_SHARED_ACCOUNTS_APPROVED` or `ADMIN_WRITES_APPROVED`, or `ADMIN_DEV_PREVIEW`;
-- creates, deletes or restarts any other PM2 process;
-- runs `pm2 save`;
-- touches Apache, SSL, DNS or other sites;
-- deploys outside `/home/prakash/apps/auctions2.0` and `/var/www/auctions2.0`.
-
-Production database activation remains a separate, manually approved procedure: see `backend/docs/production-database-activation.md`.
+- runs SQL or migrations, or creates database accounts or grants;
+- creates, edits or ships a `.env`, or changes an approval switch;
+- creates, renames or deletes a PM2 process, restarts any other one, or runs `pm2 save`;
+- touches the web server's configuration, SSL, DNS or other sites.
 
 ## Secrets and variables
 
 Set these under Settings → Secrets and variables → Actions.
 
-**Repository secrets**
-
-| Name | Value |
+| Secret | Value |
 |---|---|
-| `SSH_HOST` | Server address for SSH (not necessarily the domain's IP) |
+| `SSH_HOST` | Server address for SSH |
 | `SSH_PORT` | SSH port (empty = 22) |
-| `SSH_USER` | `prakash` (or the deploy user) |
-| `SSH_PRIVATE_KEY` | Private key of a **dedicated** deploy key pair (step 1) |
-| `SSH_KNOWN_HOSTS` | The server's host key line(s) (step 1). Required: the workflow never trusts an unknown host key. |
+| `SSH_USER` | `<deploy-user>` |
+| `SSH_PRIVATE_KEY` | Private key of a **dedicated** deploy key pair |
+| `SSH_KNOWN_HOSTS` | The server's host key line(s). Required: an unknown host key is never trusted. |
 
-**Repository variables** (not secret)
-
-| Name | Value |
+| Repository variable | Value |
 |---|---|
-| `DEPLOY_ENABLED` | `true` to allow real deploys. Leave unset until the dry run passes. |
-| `PM2_APP_NAME` | Exact name of the AuctionHub PM2 process (step 6), e.g. `auctionhub-api` |
+| `DEPLOY_ENABLED` | `true` allows real deploys. Unset or anything else = off |
+| `DEPLOY_PAUSED` | Optional. `true` blocks all deploys and dry runs |
+| `PUBLIC_URL` | Optional. The public site checked after a deploy |
 | `VITE_API_BASE_URL` | Optional, default `/api` |
-| `VITE_SUPPORT_EMAIL`, `VITE_SUPPORT_PHONE`, `VITE_BUSINESS_ADDRESS` | Optional public contact details. Leave unset to hide them. Changing these needs a manual run with `target=frontend`. |
+| `VITE_SUPPORT_EMAIL`, `VITE_SUPPORT_PHONE`, `VITE_BUSINESS_ADDRESS` | Optional public contact details. Leave unset to hide them. Changing them needs a manual run with `target=frontend`. |
 
-Optional: under Settings → Environments → `production`, add *Required reviewers* so each deploy waits for a click.
+Optional: under Settings → Environments → `production`, add *Required reviewers* so each deploy job waits for a click.
 
-## Initial setup (one time, done by hand)
+## One-time setup
 
-### 1. Deploy key, on your own computer
-
-```bash
-ssh-keygen -t ed25519 -N "" -C "github-actions-auctions2.0" -f auctions2_deploy
-# auctions2_deploy      -> GitHub secret SSH_PRIVATE_KEY (whole file), then delete the local copy
-# auctions2_deploy.pub  -> append to /home/prakash/.ssh/authorized_keys on the server
-ssh-keyscan -p <SSH_PORT> <SSH_HOST>     # output -> GitHub secret SSH_KNOWN_HOSTS
-```
-
-Compare the scanned key's fingerprint, `ssh-keygen -lf <(ssh-keyscan -p <port> <host> 2>/dev/null)`, with what the server reports locally:
-
-```bash
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-```
-
-### 2. Look at the server first, read-only (as `prakash`)
-
-```bash
-node -v; npm -v; pm2 -v            # node must be 22.9 or newer
-pm2 ls                             # note the AuctionHub process name, if one exists
-pm2 describe <name> | grep -E 'status|script path|exec cwd'   # don't paste the full output anywhere: it can include env values
-ls -la /home/prakash/apps/auctions2.0 /var/www/auctions2.0
-ss -ltnp | grep ':5001'            # is something already on 5001?
-```
-
-### 3. Work folders (as `prakash`, no sudo)
-
-```bash
-mkdir -p /home/prakash/apps/auctions2.0/{releases,shared,state,logs,incoming}
-chmod 700 /home/prakash/apps/auctions2.0/shared /home/prakash/apps/auctions2.0/incoming
-```
-
-### 4. Production `.env`
-
-Copy the existing file; don't move it.
-
-```bash
-cp -p <path-of-the-current-backend>/.env /home/prakash/apps/auctions2.0/shared/.env
-chmod 600 /home/prakash/apps/auctions2.0/shared/.env
-grep -E '^(PORT|NODE_ENV)=' /home/prakash/apps/auctions2.0/shared/.env   # expect PORT=5001 and NODE_ENV=production
-```
-
-The deploy only reads `PORT` and `NODE_ENV` from it, for a warning.
-
-### 5. Web root write access
-
-Run as `prakash`: `test -w /var/www/auctions2.0 && echo writable`.
-
-If it isn't writable, a server admin must run **one** of these once. It is not part of the workflow, and needs approval.
-
-```bash
-sudo install -d -o prakash -g prakash -m 755 /var/www/auctions2.0   # only if the folder does not exist yet
-sudo chown -R prakash:prakash /var/www/auctions2.0                  # only if it exists and is used by nothing else
-```
-
-### 6. PM2 process
-
-The workflow restarts it but never creates it.
-
-1. Run the workflow manually with `target=backend`, `backend_bootstrap=true` and `dry_run=false`. This builds the first release and creates `current`; PM2 is not touched.
-2. On the server:
+1. **Deploy key**, on your own computer:
    ```bash
-   cp <repo>/deploy/ecosystem.config.example.cjs /home/prakash/apps/auctions2.0/shared/ecosystem.config.cjs
-   # edit "name" if needed, then:
-   pm2 start /home/prakash/apps/auctions2.0/shared/ecosystem.config.cjs
-   curl -s http://127.0.0.1:5001/api/health
-   pm2 save    # optional: saves the CURRENT list of ALL your PM2 processes for reboot
+   ssh-keygen -t ed25519 -N "" -C "github-actions-auctions2.0" -f auctions2_deploy
+   # auctions2_deploy      -> secret SSH_PRIVATE_KEY (whole file), then delete the local copy
+   # auctions2_deploy.pub  -> add to <deploy-user>'s authorized_keys on the server
+   ssh-keyscan -p <port> <host>     # output -> secret SSH_KNOWN_HOSTS
    ```
-3. Set the variable `PM2_APP_NAME` to that name.
+   Compare the scanned key's fingerprint with the one the server reports locally (`ssh-keygen -lf` on its host key file).
+2. **Look at the server, read-only**, as `<deploy-user>`:
+   ```bash
+   node -v; npm -v; pm2 -v     # Node 22.9 or newer
+   pm2 describe auctions2.0 | grep -E 'status|script path|exec cwd'   # don't paste the full output anywhere: it can include secrets
+   grep -E '^(PORT|NODE_ENV)=' <APP_ROOT>/backend/.env                # expect PORT=5001 and NODE_ENV=production
+   test -w <APP_ROOT> && test -w <WEB_ROOT> && echo writable
+   ```
+   If a folder isn't writable, a server administrator must fix its ownership once. That is not part of the workflow.
+3. **Web server:** it must serve `<WEB_ROOT>`, fall back to `index.html` for app routes, and pass `/api` and `/uploads` to port 5001 on the same machine.
 
-**If an AuctionHub PM2 process already runs from another folder,** the workflow refuses to restart it, because its working directory must be `/home/prakash/apps/auctions2.0/current`. Moving it means `pm2 delete <old-name>` and then the `pm2 start` above, which causes a few seconds of downtime. Do this by hand only after approval.
+[`ecosystem.config.example.cjs`](ecosystem.config.example.cjs) shows the PM2 settings for reference. Don't recreate the existing process for a deploy.
 
-### 7. Apache and the domain
+## Before the first deploy
 
-These are prerequisites, not changed by the workflow. Apache must serve `/var/www/auctions2.0`, fall back to `index.html` for app routes, and proxy `/api` to `http://127.0.0.1:5001`. Check with `apachectl -S` (read-only). Pointing `madrasauction.com` at AuctionHub is a separate decision.
+1. Open a pull request. Only the tests run.
+2. After merging with `DEPLOY_ENABLED` unset, start a manual run on `main` with `target=both` and leave `dry_run` on. Fix whatever it reports, and repeat until it is green.
+3. Take a backup and get the owner's approval. Then set `DEPLOY_ENABLED` to `true`. **From then on, every merge to `main` that changes runtime files deploys**, until you unset it.
 
-That domain currently serves the existing site, including the `/uploads/...` images AuctionHub uses through `MEDIA_BASE_URL`. Those must keep working after any switch.
-
-## Testing safely before enabling production
-
-1. Open a pull request with these files. Only CI runs; check both CI jobs pass. The local-MySQL suites show as *skipped* on GitHub, which is expected.
-2. Merge it with `DEPLOY_ENABLED` unset. The push runs CI only, and the deploy jobs are skipped.
-3. Add the secrets. Then **Run workflow** with `target=both` and `dry_run=true`. This checks:
-   - the SSH key and pinned host key;
-   - folders and write access;
-   - `shared/.env`;
-   - Node, npm and PM2;
-   - that the PM2 process exists and runs from `current`.
-
-   Fix whatever it reports and repeat until it is green.
-4. Do the one-time bootstrap (step 6) if there is no PM2 process yet.
-5. Run `target=frontend`, `dry_run=false`. Check `/var/www/auctions2.0` and the server log. If the domain isn't pointed there yet, the public site is unaffected.
-6. Run `target=backend`, `dry_run=false`. Watch the health check in the log. Optionally test rollback (below).
-7. Set `DEPLOY_ENABLED=true`. From now on, pushes to `main` deploy automatically.
+Production database activation is a separate, manually approved procedure: see [production-database-activation.md](../backend/docs/production-database-activation.md).
 
 ## Rollback
 
-- **Backend:** switch to the previous release and restart the same PM2 process. Run this from a checkout:
+- **Backend:** puts back the previous version and restarts the same PM2 process. Run it from a checkout of this repository. With `health` instead of `rollback` it is a read-only check.
   ```bash
-  ssh <user>@<host> -p <port> "APP_ROOT=/home/prakash/apps/auctions2.0 PM2_APP_NAME=<name> BACKEND_PORT=5001 bash -s -- rollback" < deploy/remote-backend.sh
+  ssh <deploy-user>@<host> -p <port> "APP_ROOT=<APP_ROOT> PM2_APP_NAME=auctions2.0 BACKEND_PORT=5001 bash -s -- rollback" < deploy/remote-backend.sh
   ```
-- **Frontend:** restore a backup:
+- **Frontend:** restore a backup on the server:
   ```bash
-  tar -xzf /home/prakash/apps/auctions2.0/frontend-backups/before-<id>.tar.gz -C /var/www/auctions2.0
+  tar -xzf <APP_ROOT>/frontend-backups/before-<id>.tar.gz -C <WEB_ROOT>
   ```
 
-After a rollback, the next run with changed code redeploys. Revert the commit first if the code is at fault.
-
-## Assumptions
-
-- The deploy user owns `/home/prakash/apps/auctions2.0` and can run `node`, `npm` and `pm2` over non-interactive SSH. nvm installs are detected.
-- The server has `tar`, `sha256sum` and coreutils. `flock` is used if present.
-- The frontend is served at the domain root, which is Vite's default `base: '/'`.
+After a rollback, unset `DEPLOY_ENABLED` or revert the faulty commit first; otherwise the next run can deploy the same code again.
