@@ -7,7 +7,7 @@
  * of a table it shares with the other application. Allowed, and nothing else:
  *
  *   users                       SELECT, INSERT   (column lists are fine; docs/dba-requirements.md §2.2)
- *                               UPDATE only on the columns in USERS_UPDATE_COLUMNS, as a column-level grant
+ *                               UPDATE only on the columns in AUCTIONHUB_USERS_UPDATE_COLUMNS, as a column-level grant
  *   user_saved_auctions         SELECT
  *   auctions                    SELECT
  *   auctionhub_refresh_tokens   SELECT, INSERT, UPDATE, DELETE
@@ -25,8 +25,8 @@
  * Pure function so it can be unit-tested without a database. Messages contain privilege and table names only.
  */
 export const AUTH_TABLE_PRIVILEGES = Object.freeze({
-  users: ['SELECT', 'INSERT'],
-  user_saved_auctions: ['SELECT'],
+  auctionhub_users: ['SELECT', 'INSERT', 'UPDATE'],
+  auctionhub_saved_auctions: ['SELECT', 'INSERT', 'DELETE'],
   auctions: ['SELECT'],
   auctionhub_refresh_tokens: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   // Which accounts Auctions2.0 registered (migration 001). A record only; no DELETE needed.
@@ -37,7 +37,7 @@ export const AUTH_TABLE_PRIVILEGES = Object.freeze({
 });
 
 /** Lock-out (failed_attempt, lock_time), email verification (is_email_verified, email_verification_token), updated_at. */
-export const USERS_UPDATE_COLUMNS = Object.freeze(['failed_attempt', 'lock_time', 'is_email_verified', 'email_verification_token', 'updated_at']);
+export const AUCTIONHUB_USERS_UPDATE_COLUMNS = Object.freeze(['failed_attempt', 'lock_time', 'full_name', 'phone_number', 'password_hash', 'is_email_verified', 'email_verification_token', 'updated_at']);
 
 const unquote = (s) => s.replace(/[`'"]/g, '');
 /** "SELECT (`id`, `email`), UPDATE (`lock_time`)" → [{ name: 'SELECT', columns: ['id','email'] }, { name: 'UPDATE', columns: ['lock_time'] }] */
@@ -81,15 +81,15 @@ export function findAuthGrantProblems(grantLines, database) {
 
     const allowed = AUTH_TABLE_PRIVILEGES[table];
     if (!allowed) { problems.push(`${privs.join(', ')} on ${table}, which sign-in and registration don't use`); continue; }
-    if (table === 'users') {
+    if (table === 'auctionhub_users') {
       const update = privilegeList(m[1]).filter((p) => p.name === 'UPDATE');
       for (const u of update) {
-        if (!u.columns) { problems.push('UPDATE on every column of users (allowed: UPDATE on the sign-in and verification columns only)'); continue; }
-        const other = u.columns.filter((c) => !USERS_UPDATE_COLUMNS.includes(c));
-        if (other.length) problems.push(`UPDATE on users.${other.join(', users.')} (allowed: ${USERS_UPDATE_COLUMNS.join(', ')})`);
+        if (!u.columns) { problems.push('UPDATE on every column of auctionhub_users (allowed: UPDATE on the sign-in and verification columns only)'); continue; }
+        const other = u.columns.filter((c) => !AUCTIONHUB_USERS_UPDATE_COLUMNS.includes(c));
+        if (other.length) problems.push(`UPDATE on auctionhub_users.${other.join(', auctionhub_users.')} (allowed: ${AUCTIONHUB_USERS_UPDATE_COLUMNS.join(', ')})`);
       }
     }
-    const extra = privs.filter((p) => !allowed.includes(p) && !(table === 'users' && p === 'UPDATE'));
+    const extra = privs.filter((p) => !allowed.includes(p) && !(table === 'auctionhub_users' && p === 'UPDATE'));
     if (extra.length) problems.push(`${extra.join(', ')} on ${table} (allowed: ${allowed.join(', ')})`);
   }
   return [...new Set(problems)];

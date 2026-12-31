@@ -28,22 +28,22 @@ try {
   const tables = await q(
     `SELECT TABLE_NAME AS name, TABLE_ROWS AS approxRows, ENGINE AS engine, TABLE_COLLATION AS collation
        FROM information_schema.TABLES
-      WHERE TABLE_SCHEMA = :db AND TABLE_TYPE = 'BASE TABLE'
+      WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'
       ORDER BY TABLE_NAME`,
-    { db },
+    [db],
   );
 
   const views = await q(
-    `SELECT TABLE_NAME AS name FROM information_schema.VIEWS WHERE TABLE_SCHEMA = :db ORDER BY TABLE_NAME`,
-    { db },
+    `SELECT TABLE_NAME AS name FROM information_schema.VIEWS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME`,
+    [db],
   );
 
   const fks = await q(
     `SELECT TABLE_NAME AS t, COLUMN_NAME AS c, REFERENCED_TABLE_NAME AS rt, REFERENCED_COLUMN_NAME AS rc
        FROM information_schema.KEY_COLUMN_USAGE
-      WHERE TABLE_SCHEMA = :db AND REFERENCED_TABLE_NAME IS NOT NULL
+      WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME IS NOT NULL
       ORDER BY TABLE_NAME, COLUMN_NAME`,
-    { db },
+    [db],
   );
 
   let out = `# Schema report: ${db}\n\nGenerated ${new Date().toISOString()} · MySQL ${version}\n\n`;

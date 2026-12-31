@@ -10,8 +10,9 @@ const USERS_SELECT = 'SELECT (`id`, `email`, `password_hash`, `full_name`, `phon
 const USERS_INSERT = 'INSERT (`email`, `password_hash`, `full_name`, `role`, `account_type`, `blocked`, `copy_count`, `is_email_verified`, `is_verified`, `failed_attempt`, `created_at`, `updated_at`)';
 const MINIMUM = [
   `GRANT USAGE ON *.*${TO}`,
-  g(`${USERS_SELECT}, ${USERS_INSERT}`, '`aquection_db`.`users`'),
-  g('SELECT', '`aquection_db`.`user_saved_auctions`'),
+  g(`${USERS_SELECT}, ${USERS_INSERT}`, '`aquection_db`.`auctionhub_users`'),
+  g('UPDATE (`failed_attempt`, `lock_time`, `full_name`, `phone_number`, `password_hash`, `is_email_verified`, `email_verification_token`, `updated_at`)', '`aquection_db`.`auctionhub_users`'),
+  g('SELECT', '`aquection_db`.`auctionhub_saved_auctions`'),
   g('SELECT', '`aquection_db`.`auctions`'),
   g('SELECT, INSERT, UPDATE, DELETE', '`aquection_db`.`auctionhub_refresh_tokens`'),
 ];
@@ -28,7 +29,7 @@ test('UPDATE or DELETE on an existing shared table is refused, column-limited or
   for (const [line, re] of [
     [g('UPDATE (`password_hash`, `full_name`, `phone_number`, `updated_at`)', '`aquection_db`.`users`'), /UPDATE on users/],
     [g('DELETE', '`aquection_db`.`users`'), /DELETE on users/],
-    [g('SELECT, INSERT, DELETE', '`aquection_db`.`user_saved_auctions`'), /INSERT, DELETE on user_saved_auctions/],
+    [g('UPDATE', '`aquection_db`.`auctionhub_saved_auctions`'), /UPDATE on auctionhub_saved_auctions/],
     [g('UPDATE', '`aquection_db`.`auctions`'), /UPDATE on auctions/],
     [g('ALL PRIVILEGES', '`aquection_db`.`users`'), /ALL PRIVILEGES on users/],
   ]) {

@@ -9,8 +9,8 @@ import { getAuthPool } from '../src/auth/authDb.js';
 import { hashPassword, verifyPassword, SPRING_BCRYPT_RE } from '../src/auth/password.service.js';
 import { createAccountRepository, phoneVariants } from '../src/auth/account.repository.js';
 
-const ALL_TABLES = [{ name: 'auctionhub_refresh_tokens' }, { name: 'auctionhub_registrations' }, { name: 'auctionhub_password_resets' }];
-const MIGRATION_001 = ALL_TABLES.slice(0, 2);
+const ALL_TABLES = [{ name: 'auctionhub_users' }, { name: 'auctionhub_refresh_tokens' }, { name: 'auctionhub_registrations' }, { name: 'auctionhub_password_resets' }];
+const MIGRATION_001 = ALL_TABLES.slice(0, 3);
 // Everything registration needs besides the database: JWT secret, the other application's time zone and SMTP.
 const JWT = {
   JWT_ACCESS_SECRET: 'k'.repeat(48), AUTH_LEGACY_TIME_ZONE: 'SYSTEM',
@@ -19,8 +19,8 @@ const JWT = {
 // Exactly the minimum grants from docs/dba-requirements.md §2.2 (as MySQL 8 prints them).
 const RESTRICTED_GRANTS = [
   { g: 'GRANT USAGE ON *.* TO `auctionhub_app`@`localhost`' },
-  { g: 'GRANT SELECT (`id`, `email`, `password_hash`, `full_name`, `phone_number`, `role`, `account_type`, `plan_expiry_date`, `blocked`, `failed_attempt`, `lock_time`, `is_email_verified`, `email_verification_token`, `created_at`, `updated_at`), INSERT (`email`, `password_hash`, `full_name`, `role`, `account_type`, `blocked`, `copy_count`, `is_email_verified`, `email_verification_token`, `is_verified`, `failed_attempt`, `created_at`, `updated_at`), UPDATE (`failed_attempt`, `lock_time`, `is_email_verified`, `email_verification_token`, `updated_at`) ON `aquection_db`.`users` TO `auctionhub_app`@`localhost`' },
-  { g: 'GRANT SELECT ON `aquection_db`.`user_saved_auctions` TO `auctionhub_app`@`localhost`' },
+  { g: 'GRANT SELECT (`id`, `email`, `password_hash`, `full_name`, `phone_number`, `role`, `account_type`, `plan_expiry_date`, `blocked`, `failed_attempt`, `lock_time`, `is_email_verified`, `email_verification_token`, `created_at`, `updated_at`), INSERT (`email`, `password_hash`, `full_name`, `role`, `account_type`, `blocked`, `copy_count`, `is_email_verified`, `email_verification_token`, `is_verified`, `failed_attempt`, `created_at`, `updated_at`), UPDATE (`failed_attempt`, `lock_time`, `full_name`, `phone_number`, `password_hash`, `is_email_verified`, `email_verification_token`, `updated_at`) ON `aquection_db`.`auctionhub_users` TO `auctionhub_app`@`localhost`' },
+  { g: 'GRANT SELECT ON `aquection_db`.`auctionhub_saved_auctions` TO `auctionhub_app`@`localhost`' },
   { g: 'GRANT SELECT ON `aquection_db`.`auctions` TO `auctionhub_app`@`localhost`' },
   { g: 'GRANT SELECT, INSERT, UPDATE, DELETE ON `aquection_db`.`auctionhub_refresh_tokens` TO `auctionhub_app`@`localhost`' },
   { g: 'GRANT SELECT, INSERT, UPDATE ON `aquection_db`.`auctionhub_registrations` TO `auctionhub_app`@`localhost`' },
@@ -50,7 +50,7 @@ describe('registration prerequisites', () => {
 
   test('default configuration → approval, DB user, migration, JWT secret and time zone missing (SMTP is not needed)', async () => {
     const missing = await checkRegistrationPrerequisites({ cfg: cfgWith({}), getPool: fakePool() });
-    assert.deepEqual(codes(missing), ['SHARED_ACCOUNTS_NOT_APPROVED', 'AUTH_DB_USER_NOT_CONFIGURED', 'AUTH_MIGRATION_NOT_APPLIED', 'JWT_SECRET_NOT_CONFIGURED', 'LEGACY_TIME_ZONE_NOT_SET']);
+    assert.deepEqual(codes(missing), ['AUTH_DB_USER_NOT_CONFIGURED', 'AUTH_MIGRATION_NOT_APPLIED', 'JWT_SECRET_NOT_CONFIGURED', 'LEGACY_TIME_ZONE_NOT_SET']);
   });
 
   test('registration and sign-in do not need SMTP; only optional email verification does', async () => {
@@ -104,14 +104,14 @@ describe('registration prerequisites', () => {
 
   test('an account that could change other columns of existing records is refused, even with column-level grants', async () => {
     const cfg = cfgWith({ AUTH_SHARED_ACCOUNTS_APPROVED: 'true', AUTH_DB_USER: 'auctionhub_app', AUTH_DB_PASSWORD: 'x', ...JWT });
-    const grants = [...RESTRICTED_GRANTS, { g: 'GRANT UPDATE (`password_hash`, `full_name`, `phone_number`, `updated_at`) ON `aquection_db`.`users` TO `auctionhub_app`@`localhost`' }];
+    const grants = [...RESTRICTED_GRANTS, { g: 'GRANT UPDATE (`role`, `account_type`) ON `aquection_db`.`auctionhub_users` TO `auctionhub_app`@`localhost`' }];
     const missing = await checkRegistrationPrerequisites({ cfg, getPool: fakePool({ grants }) });
     assert.deepEqual(codes(missing), ['AUTH_DB_USER_GRANTS_TOO_BROAD']);
-    assert.match(missing[0].message, /UPDATE on users\.password_hash, users\.full_name, users\.phone_number/);
-    const tableWide = [...RESTRICTED_GRANTS, { g: 'GRANT UPDATE ON `aquection_db`.`users` TO `auctionhub_app`@`localhost`' }];
-    assert.match((await checkRegistrationPrerequisites({ cfg, getPool: fakePool({ grants: tableWide }) }))[0].message, /UPDATE on every column of users/);
-    const del = [...RESTRICTED_GRANTS, { g: 'GRANT DELETE ON `aquection_db`.`users` TO `auctionhub_app`@`localhost`' }];
-    assert.match((await checkRegistrationPrerequisites({ cfg, getPool: fakePool({ grants: del }) }))[0].message, /DELETE on users/);
+    assert.match(missing[0].message, /UPDATE on auctionhub_users\.role, auctionhub_users\.account_type/);
+    const tableWide = [...RESTRICTED_GRANTS, { g: 'GRANT UPDATE ON `aquection_db`.`auctionhub_users` TO `auctionhub_app`@`localhost`' }];
+    assert.match((await checkRegistrationPrerequisites({ cfg, getPool: fakePool({ grants: tableWide }) }))[0].message, /UPDATE on every column of auctionhub_users/);
+    const del = [...RESTRICTED_GRANTS, { g: 'GRANT DELETE ON `aquection_db`.`auctionhub_users` TO `auctionhub_app`@`localhost`' }];
+    assert.match((await checkRegistrationPrerequisites({ cfg, getPool: fakePool({ grants: del }) }))[0].message, /DELETE on auctionhub_users/);
   });
 
   test('registration and sign-in need only the two tables of migration 001 (password-reset table not required)', async () => {
@@ -130,11 +130,11 @@ describe('registration prerequisites', () => {
     const cfg = cfgWith({ AUTH_SHARED_ACCOUNTS_APPROVED: 'true', AUTH_DB_USER: 'auctionhub_app', AUTH_DB_PASSWORD: 'x', ...JWT });
     const missing = await checkRegistrationPrerequisites({ cfg, getPool: fakePool({ tables: [] }) });
     assert.deepEqual(codes(missing), ['AUTH_MIGRATION_NOT_APPLIED']);
-    assert.match(missing[0].message, /missing: auctionhub_refresh_tokens, auctionhub_registrations\)/);
+    assert.match(missing[0].message, /missing: auctionhub_users, auctionhub_refresh_tokens, auctionhub_registrations\)/);
     // Half applied (sessions table only, the 001 of before 28 Dec 2026) → the registration table is named.
     const half = await checkRegistrationPrerequisites({ cfg, getPool: fakePool({ tables: [ALL_TABLES[0]] }) });
     assert.deepEqual(codes(half), ['AUTH_MIGRATION_NOT_APPLIED']);
-    assert.match(half[0].message, /missing: auctionhub_registrations\)/);
+    assert.match(half[0].message, /missing: auctionhub_refresh_tokens, auctionhub_registrations\)/);
     assert.doesNotMatch(missing[0].message, /email_verifications/);
   });
 
@@ -151,13 +151,6 @@ describe('registration prerequisites', () => {
     const cfg = cfgWith({ AUTH_SHARED_ACCOUNTS_APPROVED: 'true', AUTH_DB_USER: 'auctionhub_app', AUTH_DB_PASSWORD: 'x', ...JWT });
     const missing = await checkRegistrationPrerequisites({ cfg, getPool: fakePool({ fail: 'ECONNREFUSED' }) });
     assert.deepEqual(codes(missing), ['AUTH_DB_UNREACHABLE']);
-  });
-
-  test('approval flag only accepts an explicit true', async () => {
-    for (const v of ['', 'false', '0', 'no', 'maybe']) {
-      const missing = await checkRegistrationPrerequisites({ cfg: cfgWith({ AUTH_SHARED_ACCOUNTS_APPROVED: v }) });
-      assert.ok(codes(missing).includes('SHARED_ACCOUNTS_NOT_APPROVED'), v);
-    }
   });
 
   test('everything in place (SMTP, no SES) → nothing missing', async () => {
@@ -212,7 +205,7 @@ describe('account repository SQL (fake connection)', () => {
   const recorder = () => {
     const log = [];
     const conn = {
-      query: async (sql, params) => { log.push({ sql, params }); return /INSERT INTO users/.test(sql) ? [{ insertId: 42 }] : [[]]; },
+      query: async (sql, params) => { log.push({ sql, params }); return /INSERT INTO auctionhub_users/.test(sql) ? [{ insertId: 42 }] : [[]]; },
       beginTransaction: async () => log.push({ sql: 'BEGIN' }),
       commit: async () => log.push({ sql: 'COMMIT' }),
       rollback: async () => log.push({ sql: 'ROLLBACK' }),
@@ -226,7 +219,7 @@ describe('account repository SQL (fake connection)', () => {
     const { log, pool } = recorder();
     assert.equal(await createAccountRepository(() => pool).emailExists('asha.r@example.com'), false);
     assert.equal(log.length, 1);
-    assert.match(log[0].sql, /^SELECT 1 FROM users WHERE email = \? LIMIT 1$/);
+    assert.match(log[0].sql, /^SELECT 1 FROM auctionhub_users WHERE email = \? LIMIT 1$/);
     assert.deepEqual(log[0].params, ['asha.r@example.com']);
   });
 
@@ -234,14 +227,15 @@ describe('account repository SQL (fake connection)', () => {
     const { log, pool } = recorder();
     assert.equal(await createAccountRepository(() => pool).createAccount(ROW), 42);
     assert.deepEqual(log.map((e) => (e.sql.match(/^\s*(BEGIN|COMMIT|ROLLBACK|RELEASE|INSERT INTO \w+)/) ?? [])[1]),
-      ['BEGIN', 'INSERT INTO users', 'INSERT INTO auctionhub_registrations', 'COMMIT', 'RELEASE']);
+      ['BEGIN', 'INSERT INTO auctionhub_users', 'INSERT INTO auctionhub_registrations', 'COMMIT', 'RELEASE']);
     assert.match(log[2].sql, /^INSERT INTO auctionhub_registrations \(user_id, registered_at, code_sent_at\) VALUES \(\?, UTC_TIMESTAMP\(6\), UTC_TIMESTAMP\(6\)\)$/);
     assert.deepEqual(log[2].params, [42], 'the new users.id');
     const q = log[1];
-    assert.match(q.sql, /INSERT INTO users/);
+    assert.match(q.sql, /INSERT INTO auctionhub_users/);
     assert.match(q.sql, /is_email_verified, email_verification_token, is_verified, failed_attempt/);
     assert.match(q.sql, /'USER', 'FREE', 0, 0, 0, NULL, 1, 0, NOW\(6\), NOW\(6\)/, 'USER, FREE, not blocked, copy 0, email NOT verified, no code, is_verified 1, 0 attempts');
-    assert.doesNotMatch(q.sql, /phone_number|auctionhub_/);
+    assert.match(q.sql, /INSERT INTO auctionhub_users/);
+  assert.doesNotMatch(q.sql, /phone_number/);
     assert.deepEqual(q.params, [ROW.email, ROW.passwordHash, ROW.fullName]);
     assert.ok(!q.sql.includes('asha'), 'values never inlined');
   });
@@ -263,14 +257,14 @@ describe('account repository SQL (fake connection)', () => {
     };
     await assert.rejects(createAccountRepository(() => pool).createAccount(ROW), { code: 'ER_NO_SUCH_TABLE' });
     assert.deepEqual(log.map((e) => e.sql.trim().split(/\s+/).slice(0, 3).join(' ')),
-      ['BEGIN', 'INSERT INTO users', 'INSERT INTO auctionhub_registrations', 'ROLLBACK', 'RELEASE']);
+      ['BEGIN', 'INSERT INTO auctionhub_users', 'INSERT INTO auctionhub_registrations', 'ROLLBACK', 'RELEASE']);
   });
 
   test('resend lookup: only Auctions2.0 registrations that are still unverified (join on the registration record)', async () => {
     const { log, pool } = recorder();
     pool.query = async (sql, params) => { log.push({ sql, params }); return [[{ id: 42, fullName: 'Asha', coolingDown: 0 }]]; };
     assert.deepEqual(await createAccountRepository(() => pool).findPendingRegistration('asha.r@example.com', 60), { id: 42, fullName: 'Asha', coolingDown: false });
-    assert.match(log[0].sql, /FROM users u JOIN auctionhub_registrations r ON r\.user_id = u\.id/);
+    assert.match(log[0].sql, /FROM auctionhub_users u JOIN auctionhub_registrations r ON r\.user_id = u\.id/);
     assert.match(log[0].sql, /WHERE u\.email = \? AND u\.is_email_verified = 0/);
     assert.deepEqual(log[0].params, [60, 'asha.r@example.com']);
   });
@@ -281,7 +275,7 @@ describe('account repository SQL (fake connection)', () => {
     conn.query = async (sql, params) => { log.push({ sql, params }); return [{ affectedRows: 1 }]; };
     assert.equal(await createAccountRepository(() => pool).replaceVerificationCode(42, '777111'), true);
     assert.equal(log[0].sql, 'BEGIN');
-    assert.match(log[1].sql, /^UPDATE users SET email_verification_token = \?, updated_at = NOW\(6\) WHERE id = \? AND is_email_verified = 0$/);
+    assert.match(log[1].sql, /^UPDATE auctionhub_users SET email_verification_token = \?, updated_at = NOW\(6\) WHERE id = \? AND is_email_verified = 0$/);
     assert.deepEqual(log[1].params, ['777111', 42]);
     assert.match(log[2].sql, /^UPDATE auctionhub_registrations SET code_sent_at = UTC_TIMESTAMP\(6\) WHERE user_id = \?$/);
     assert.equal(log[3].sql, 'COMMIT');
@@ -298,7 +292,7 @@ describe('account repository SQL (fake connection)', () => {
     const { log, pool } = recorder();
     pool.query = async (sql, params) => { log.push({ sql, params }); return [{ affectedRows: 1 }]; };
     assert.equal(await createAccountRepository(() => pool).markEmailVerified(42, '042917'), true);
-    assert.match(log[0].sql, /^UPDATE users SET is_email_verified = 1, email_verification_token = NULL, updated_at = NOW\(6\)\s+WHERE id = \? AND email_verification_token = \?$/);
+    assert.match(log[0].sql, /^UPDATE auctionhub_users SET is_email_verified = 1, email_verification_token = NULL, updated_at = NOW\(6\)\s+WHERE id = \? AND email_verification_token = \?$/);
     assert.deepEqual(log[0].params, [42, '042917']);
   });
 

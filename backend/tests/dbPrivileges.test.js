@@ -19,7 +19,7 @@ test('restricted read-only / table-level account passes', () => {
   assert.deepEqual(findPrivilegeProblems([
     'GRANT USAGE ON *.* TO `auctionhub_app`@`localhost`',
     'GRANT SELECT ON `aquection_db`.`auctions` TO `auctionhub_app`@`localhost`',
-    'GRANT SELECT, INSERT, DELETE ON `aquection_db`.`user_saved_auctions` TO `auctionhub_app`@`localhost`',
+    'GRANT SELECT, INSERT, DELETE ON `aquection_db`.`auctionhub_saved_auctions` TO `auctionhub_app`@`localhost`',
     'GRANT SELECT, INSERT, UPDATE (`full_name`, `phone_number`) ON `aquection_db`.`users` TO `auctionhub_app`@`localhost`',
   ]), []);
 });

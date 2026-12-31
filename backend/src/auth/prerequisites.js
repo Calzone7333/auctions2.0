@@ -76,7 +76,6 @@ async function checkAuthPrerequisites({ cfg, getPool, emailCheck = emailReadines
   const missing = [];
   // Stops here: nothing is opened on the production database, not even to check it.
   if (cfg.developmentOnProduction) return [item('DEVELOPMENT_ON_PRODUCTION')];
-  if (!cfg.sharedAccountsApproved) missing.push(item('SHARED_ACCOUNTS_NOT_APPROVED'));
 
   const user = cfg.db.user.toLowerCase();
   if (!cfg.db.user || !cfg.db.password) {

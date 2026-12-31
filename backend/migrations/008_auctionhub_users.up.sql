@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS auctionhub_users (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  email VARCHAR(255) NOT NULL,
+  password_hash CHAR(60) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  full_name VARCHAR(120) NOT NULL,
+  phone_number VARCHAR(32) NULL,
+  role VARCHAR(32) NOT NULL DEFAULT 'USER',
+  account_type VARCHAR(32) NOT NULL DEFAULT 'FREE',
+  blocked TINYINT(1) NOT NULL DEFAULT 0,
+  copy_count INT NOT NULL DEFAULT 0,
+  is_verified TINYINT(1) NOT NULL DEFAULT 1,
+  is_email_verified TINYINT(1) NOT NULL DEFAULT 0,
+  email_verification_token VARCHAR(255) NULL,
+  failed_attempt INT NOT NULL DEFAULT 0,
+  lock_time DATETIME(6) NULL,
+  plan_expiry_date DATETIME(6) NULL,
+  created_at DATETIME(6) NOT NULL,
+  updated_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_ahu_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

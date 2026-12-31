@@ -122,10 +122,10 @@ export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', pa
   return {
     // ------------------------------------------------------------------ users
     async findUserByEmail(email) {
-      return withPurchasedAccess(toUser((await q(`SELECT ${cols} FROM users WHERE email = ? LIMIT 1`, [...colParams, email]))[0]));
+      return withPurchasedAccess(toUser((await q(`SELECT ${cols} FROM auctionhub_users WHERE email = ? LIMIT 1`, [...colParams, email]))[0]));
     },
     async findUserById(id) {
-      return withPurchasedAccess(toUser((await q(`SELECT ${cols} FROM users WHERE id = ? LIMIT 1`, [...colParams, id]))[0]));
+      return withPurchasedAccess(toUser((await q(`SELECT ${cols} FROM auctionhub_users WHERE id = ? LIMIT 1`, [...colParams, id]))[0]));
     },
 
     // ------------------------------------------------------------------ lock-out (the other application's columns)
@@ -137,7 +137,7 @@ export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', pa
      */
     async recordFailedLogin(userId) {
       const [res] = await getPool().query(
-        `UPDATE users SET failed_attempt = LAST_INSERT_ID(IFNULL(failed_attempt, 0) + 1),
+        `UPDATE auctionhub_users SET failed_attempt = LAST_INSERT_ID(IFNULL(failed_attempt, 0) + 1),
                           lock_time = IF(failed_attempt >= ?, ${now}, lock_time),
                           updated_at = ${now}
           WHERE id = ? AND lock_time IS NULL`,
@@ -149,23 +149,23 @@ export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', pa
     },
     /** After a correct password, or when a recorded lock has run out: failed_attempt 0, lock_time NULL. */
     async clearFailedLogins(userId) {
-      await q(`UPDATE users SET failed_attempt = 0, lock_time = NULL, updated_at = ${now} WHERE id = ?`, [...nowParams, userId]);
+      await q(`UPDATE auctionhub_users SET failed_attempt = 0, lock_time = NULL, updated_at = ${now} WHERE id = ?`, [...nowParams, userId]);
     },
     async phoneUsedByOther(userId, tenDigits) {
-      return (await q('SELECT 1 FROM users WHERE phone_number IN (?) AND id <> ? LIMIT 1', [phoneVariants(tenDigits), userId])).length > 0;
+      return (await q('SELECT 1 FROM auctionhub_users WHERE phone_number IN (?) AND id <> ? LIMIT 1', [phoneVariants(tenDigits), userId])).length > 0;
     },
     /** phone_number is written only when a phone is given; otherwise the column isn't named, so it can't change. */
     async updateProfile(userId, { fullName, phone }) {
       if (phone === undefined) {
-        await q(`UPDATE users SET full_name = ?, updated_at = ${now} WHERE id = ?`, [fullName, ...nowParams, userId]);
+        await q(`UPDATE auctionhub_users SET full_name = ?, updated_at = ${now} WHERE id = ?`, [fullName, ...nowParams, userId]);
         return;
       }
-      await q(`UPDATE users SET full_name = ?, phone_number = ?, updated_at = ${now} WHERE id = ?`, [fullName, `+91${phone}`, ...nowParams, userId]);
+      await q(`UPDATE auctionhub_users SET full_name = ?, phone_number = ?, updated_at = ${now} WHERE id = ?`, [fullName, `+91${phone}`, ...nowParams, userId]);
     },
     /** New password + revoke every session, atomically. */
     async changePassword(userId, passwordHash, reason = 'password_change') {
       await inTransaction(getPool, async (c) => {
-        await c.query(`UPDATE users SET password_hash = ?, updated_at = ${now} WHERE id = ?`, [passwordHash, ...nowParams, userId]);
+        await c.query(`UPDATE auctionhub_users SET password_hash = ?, updated_at = ${now} WHERE id = ?`, [passwordHash, ...nowParams, userId]);
         await c.query(
           `UPDATE auctionhub_refresh_tokens SET revoked_at = UTC_TIMESTAMP(6), revoked_reason = ?
             WHERE user_id = ? AND revoked_at IS NULL`, [reason, userId],
@@ -270,7 +270,7 @@ export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', pa
         );
         if (!row) return null;
         await c.query('UPDATE auctionhub_password_resets SET used_at = UTC_TIMESTAMP(6) WHERE id = ?', [row.id]);
-        await c.query(`UPDATE users SET password_hash = ?, updated_at = ${now} WHERE id = ?`, [passwordHash, ...nowParams, row.userId]);
+        await c.query(`UPDATE auctionhub_users SET password_hash = ?, updated_at = ${now} WHERE id = ?`, [passwordHash, ...nowParams, row.userId]);
         await c.query(`UPDATE auctionhub_refresh_tokens SET revoked_at = UTC_TIMESTAMP(6), revoked_reason = 'password_reset'
                         WHERE user_id = ? AND revoked_at IS NULL`, [row.userId]);
         return Number(row.userId);
@@ -279,7 +279,7 @@ export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', pa
 
     // ------------------------------------------------------------------ saved auctions
     async savedAuctionIds(userId) {
-      return (await q('SELECT DISTINCT auction_id AS id FROM user_saved_auctions WHERE user_id = ? AND auction_id IS NOT NULL', [userId]))
+      return (await q('SELECT DISTINCT auction_id AS id FROM auctionhub_saved_auctions WHERE user_id = ? AND auction_id IS NOT NULL', [userId]))
         .map((r) => Number(r.id));
     },
     /** Saved listings joined to auctions. `columns` is the fixed card column list from auctionMapper. */
@@ -287,10 +287,10 @@ export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', pa
       const cols = columns.map((c) => `a.\`${c}\``).join(', ');
       const [rows, [{ total }]] = await Promise.all([
         q(`SELECT ${cols} FROM auctions a
-             JOIN (SELECT DISTINCT auction_id FROM user_saved_auctions WHERE user_id = ?) s ON s.auction_id = a.id
+             JOIN (SELECT DISTINCT auction_id FROM auctionhub_saved_auctions WHERE user_id = ?) s ON s.auction_id = a.id
             WHERE a.is_active = 1 ORDER BY a.auction_date IS NULL, a.auction_date DESC, a.id DESC LIMIT ? OFFSET ?`, [userId, limit, offset]),
         q(`SELECT COUNT(*) AS total FROM auctions a
-             JOIN (SELECT DISTINCT auction_id FROM user_saved_auctions WHERE user_id = ?) s ON s.auction_id = a.id
+             JOIN (SELECT DISTINCT auction_id FROM auctionhub_saved_auctions WHERE user_id = ?) s ON s.auction_id = a.id
             WHERE a.is_active = 1`, [userId]),
       ]);
       return { rows, total: Number(total) };
@@ -301,12 +301,12 @@ export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', pa
     /** Idempotent: the table has no unique key, so check under a lock before inserting. */
     async saveAuction(userId, auctionId) {
       await inTransaction(getPool, async (c) => {
-        const [found] = await c.query('SELECT 1 FROM user_saved_auctions WHERE user_id = ? AND auction_id = ? LIMIT 1 FOR UPDATE', [userId, auctionId]);
-        if (!found.length) await c.query('INSERT INTO user_saved_auctions (user_id, auction_id) VALUES (?, ?)', [userId, auctionId]);
+        const [found] = await c.query('SELECT 1 FROM auctionhub_saved_auctions WHERE user_id = ? AND auction_id = ? LIMIT 1 FOR UPDATE', [userId, auctionId]);
+        if (!found.length) await c.query('INSERT INTO auctionhub_saved_auctions (user_id, auction_id) VALUES (?, ?)', [userId, auctionId]);
       });
     },
     async unsaveAuction(userId, auctionId) {
-      await q('DELETE FROM user_saved_auctions WHERE user_id = ? AND auction_id = ?', [userId, auctionId]);
+      await q('DELETE FROM auctionhub_saved_auctions WHERE user_id = ? AND auction_id = ?', [userId, auctionId]);
     },
   };
 }

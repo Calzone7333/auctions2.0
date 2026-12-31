@@ -40,6 +40,6 @@ for (const [name, tables] of [
 }
 
 test('the app requires exactly the tables migration 001 creates; password reset adds 003', () => {
-  assert.deepEqual(REQUIRED_AUTH_TABLES, ['auctionhub_refresh_tokens', 'auctionhub_registrations']);
+  assert.deepEqual(REQUIRED_AUTH_TABLES, ['auctionhub_users', 'auctionhub_refresh_tokens', 'auctionhub_registrations']);
   assert.deepEqual(PASSWORD_RESET_TABLES, ['auctionhub_password_resets']);
 });

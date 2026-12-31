@@ -96,7 +96,7 @@ export function readAuthConfig(e = process.env) {
 }
 
 /** Tables created by migrations/001_auctionhub_auth.up.sql. Registration and sign-in need both. */
-export const REQUIRED_AUTH_TABLES = ['auctionhub_refresh_tokens', 'auctionhub_registrations'];
+export const REQUIRED_AUTH_TABLES = ['auctionhub_users', 'auctionhub_refresh_tokens', 'auctionhub_registrations'];
 
 /** "Resend code": at most one verification email per account per this many seconds. */
 export const RESEND_COOLDOWN_SECONDS = 60;

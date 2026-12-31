@@ -18,7 +18,7 @@ export function createAccountRepository(getPool, { legacyTimeZone = 'SYSTEM' } =
   return {
     /** Read-only duplicate check. */
     async emailExists(email) {
-      const [rows] = await getPool().query('SELECT 1 FROM users WHERE email = ? LIMIT 1', [email]);
+      const [rows] = await getPool().query('SELECT 1 FROM auctionhub_users WHERE email = ? LIMIT 1', [email]);
       return rows.length > 0;
     },
 
@@ -35,7 +35,7 @@ export function createAccountRepository(getPool, { legacyTimeZone = 'SYSTEM' } =
       try {
         await conn.beginTransaction();
         const [res] = await conn.query(
-          `INSERT INTO users
+          `INSERT INTO auctionhub_users
              (email, password_hash, full_name, role, account_type, blocked, copy_count,
               is_email_verified, email_verification_token, is_verified, failed_attempt, created_at, updated_at)
            VALUES (?, ?, ?, 'USER', 'FREE', 0, 0, 0, NULL, 1, 0, ${now}, ${now})`,
@@ -64,7 +64,7 @@ export function createAccountRepository(getPool, { legacyTimeZone = 'SYSTEM' } =
       const [[r]] = await getPool().query(
         `SELECT u.id, u.full_name AS fullName,
                 (r.code_sent_at > UTC_TIMESTAMP(6) - INTERVAL ? SECOND) AS coolingDown
-           FROM users u JOIN auctionhub_registrations r ON r.user_id = u.id
+           FROM auctionhub_users u JOIN auctionhub_registrations r ON r.user_id = u.id
           WHERE u.email = ? AND u.is_email_verified = 0 LIMIT 1`, [cooldownSeconds, email],
       );
       return r ? { id: Number(r.id), fullName: r.fullName, coolingDown: Number(r.coolingDown) === 1 } : null;
@@ -79,7 +79,7 @@ export function createAccountRepository(getPool, { legacyTimeZone = 'SYSTEM' } =
       try {
         await conn.beginTransaction();
         const [res] = await conn.query(
-          `UPDATE users SET email_verification_token = ?, updated_at = ${now} WHERE id = ? AND is_email_verified = 0`,
+          `UPDATE auctionhub_users SET email_verification_token = ?, updated_at = ${now} WHERE id = ? AND is_email_verified = 0`,
           [code, ...nowParams, id],
         );
         if (res.affectedRows !== 1) { await conn.rollback(); return false; }
@@ -98,7 +98,7 @@ export function createAccountRepository(getPool, { legacyTimeZone = 'SYSTEM' } =
     async findVerification(email) {
       const [[r]] = await getPool().query(
         `SELECT id, full_name AS fullName, CAST(is_email_verified AS UNSIGNED) AS ev, email_verification_token AS code
-           FROM users WHERE email = ? LIMIT 1`, [email],
+           FROM auctionhub_users WHERE email = ? LIMIT 1`, [email],
       );
       return r ? { id: Number(r.id), fullName: r.fullName, emailVerified: Number(r.ev) === 1, code: r.code ?? null } : null;
     },
@@ -109,7 +109,7 @@ export function createAccountRepository(getPool, { legacyTimeZone = 'SYSTEM' } =
      */
     async markEmailVerified(id, code) {
       const [res] = await getPool().query(
-        `UPDATE users SET is_email_verified = 1, email_verification_token = NULL, updated_at = ${now}
+        `UPDATE auctionhub_users SET is_email_verified = 1, email_verification_token = NULL, updated_at = ${now}
           WHERE id = ? AND email_verification_token = ?`,
         [...nowParams, id, code],
       );

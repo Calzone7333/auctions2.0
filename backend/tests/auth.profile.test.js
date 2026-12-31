@@ -153,7 +153,7 @@ describe('session repository SQL for updateProfile', () => {
     const { sql, getPool } = recordingPool();
     await createSessionRepository(getPool).updateProfile(7, { fullName: 'Asha Raman' });
     assert.equal(sql.length, 1);
-    assert.equal(sql[0].s, 'UPDATE users SET full_name = ?, updated_at = NOW(6) WHERE id = ?');
+    assert.equal(sql[0].s, 'UPDATE auctionhub_users SET full_name = ?, updated_at = NOW(6) WHERE id = ?');
     assert.deepEqual(sql[0].p, ['Asha Raman', 7]);
     assert.doesNotMatch(sql[0].s, /phone/);
   });
@@ -161,7 +161,7 @@ describe('session repository SQL for updateProfile', () => {
   test('with phone: same parameterised UPDATE and +91 format as before', async () => {
     const { sql, getPool } = recordingPool();
     await createSessionRepository(getPool).updateProfile(7, { fullName: 'Asha Raman', phone: '9876543210' });
-    assert.equal(sql[0].s, 'UPDATE users SET full_name = ?, phone_number = ?, updated_at = NOW(6) WHERE id = ?');
+    assert.equal(sql[0].s, 'UPDATE auctionhub_users SET full_name = ?, phone_number = ?, updated_at = NOW(6) WHERE id = ?');
     assert.deepEqual(sql[0].p, ['Asha Raman', '+919876543210', 7]);
   });
 });
