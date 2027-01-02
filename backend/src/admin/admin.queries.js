@@ -5,6 +5,7 @@
 import { categorySql, CATEGORY_RULES, OTHER_CATEGORY } from '../utils/auctionMapper.js';
 import { escapeLike, statusSql } from '../services/auctionQuery.js';
 import { OUTLIER_PRICE } from './admin.config.js';
+import { LOCKOUT } from '../auth/auth.config.js';
 
 /** CASE expression → 'tbc' | 'upcoming' | 'live' | 'closed' (same rule as deriveStatus). */
 export function statusCase(now) {
@@ -118,29 +119,53 @@ export function buildAdminAuctionQuery(f, ctx) {
   return { where: where.join(' AND '), params, orderBy: AUCTION_SORT_SQL[f.sort](order) };
 }
 
-// ---- users (restricted AuctionHub account; columns limited to the DBA grant in dba-requirements.md §2.2) ----
+// ---- Auctions2.0 members (auctionhub_users), read through the restricted sign-in account --------------------------
+// Owner decision 31 Dec 2026: the member directory, its counts and Premium status come ONLY from Auctions2.0's own
+// tables. AuctionBank's `users` / `user_saved_auctions` are a separate system whose ids overlap these, so they are
+// never matched to a member by id. Premium = a running paid Auctions2.0 order; auctionhub_users.account_type is ignored.
 
-/** The only `users` columns the admin panel reads. No password hash, token, lockout counter or payment column. */
-export const ADMIN_USER_COLUMNS = `id, full_name AS fullName, email, role, account_type AS accountType,
-  plan_expiry_date AS planExpiry, CAST(blocked AS UNSIGNED) AS blocked,
-  (locked_until IS NOT NULL AND locked_until > UTC_TIMESTAMP(6)) AS locked,
-  CAST(is_email_verified AS UNSIGNED) AS emailVerified, created_at AS createdAt`;
+/** `lock_time` is written in the sign-in clock (auth/legacyClock.js), so "now" is taken in that clock too. */
+const lockNow = (tz) => (tz === 'SYSTEM' ? ['NOW(6)', []] : ["CONVERT_TZ(UTC_TIMESTAMP(6), '+00:00', ?)", [tz]]);
+const lockedSql = (tz) => { const [now, p] = lockNow(tz); return [`(u.lock_time IS NOT NULL AND u.lock_time + INTERVAL ${LOCKOUT.minutes} MINUTE > ${now})`, p]; };
+
+/**
+ * Running paid periods per member, from auctionhub_payment_orders only. Its one `?` is the list of order modes that
+ * count (live, plus test while the site is in test mode). Uses only the order columns the sign-in account may read.
+ */
+export const MEMBER_PREMIUM_JOIN = `LEFT JOIN (SELECT user_id, SUM(access_starts_at <= UTC_TIMESTAMP(6)) AS running, MAX(access_ends_at) AS endsAt
+       FROM auctionhub_payment_orders
+      WHERE status = 'paid' AND refunded_at IS NULL AND mode IN (?) AND access_ends_at > UTC_TIMESTAMP(6)
+      GROUP BY user_id) p ON p.user_id = u.id`;
+const PREMIUM = 'IFNULL(p.running, 0) > 0';
+
+/** [sql, params]: the only member columns the panel reads. No password hash, token, lockout counter or phone. */
+export function adminUserColumns(tz = 'SYSTEM') {
+  const [locked, p] = lockedSql(tz);
+  return [`u.id, u.full_name AS fullName, u.email, IFNULL(u.role, 'USER') AS role,
+  IF(${PREMIUM}, 'PREMIUM', 'FREE') AS accountType, IF(${PREMIUM}, p.endsAt, NULL) AS planExpiry,
+  CAST(u.blocked AS UNSIGNED) AS blocked, ${locked} AS locked,
+  CAST(u.is_email_verified AS UNSIGNED) AS emailVerified, u.created_at AS createdAt`, p];
+}
+/** The column list in the default clock (kept for checks that read it as text). */
+export const ADMIN_USER_COLUMNS = adminUserColumns()[0];
 
 const USER_SORT_SQL = {
-  createdAt: (o) => `created_at ${o}, id ${o}`,
-  name: (o) => `full_name IS NULL, full_name ${o}, id ${o}`,
-  email: (o) => `email ${o}, id ${o}`,
+  createdAt: (o) => `u.created_at ${o}, u.id ${o}`,
+  name: (o) => `u.full_name IS NULL, u.full_name ${o}, u.id ${o}`,
+  email: (o) => `u.email ${o}, u.id ${o}`,
 };
 
-export function buildUserListQuery(f) {
+export function buildUserListQuery(f, tz = 'SYSTEM') {
   const where = ['1 = 1'];
   const params = [];
-  if (f.q) { where.push('(full_name LIKE ? OR email LIKE ?)'); const like = `%${escapeLike(f.q)}%`; params.push(like, like); }
-  if (f.role) { where.push('role = ?'); params.push(f.role); }
-  if (f.accountType) { where.push('account_type = ?'); params.push(f.accountType); }
-  if (f.status === 'blocked') where.push('blocked = 1');
-  if (f.status === 'locked') where.push('blocked = 0 AND locked_until IS NOT NULL AND locked_until > UTC_TIMESTAMP(6)');
-  if (f.status === 'active') where.push('blocked = 0 AND (locked_until IS NULL OR locked_until <= UTC_TIMESTAMP(6))');
+  const [locked, lp] = lockedSql(tz);
+  if (f.q) { where.push('(u.full_name LIKE ? OR u.email LIKE ?)'); const like = `%${escapeLike(f.q)}%`; params.push(like, like); }
+  if (f.role) { where.push("IFNULL(u.role, 'USER') = ?"); params.push(f.role); }
+  if (f.accountType === 'PREMIUM') where.push(PREMIUM);
+  if (f.accountType === 'FREE') where.push(`NOT (${PREMIUM})`);
+  if (f.status === 'blocked') where.push('u.blocked = 1');
+  if (f.status === 'locked') { where.push(`u.blocked = 0 AND ${locked}`); params.push(...lp); }
+  if (f.status === 'active') { where.push(`u.blocked = 0 AND NOT ${locked}`); params.push(...lp); }
   const o = (f.order ?? (f.sort === 'createdAt' ? 'desc' : 'asc')) === 'asc' ? 'ASC' : 'DESC';
   return { where: where.join(' AND '), params, orderBy: USER_SORT_SQL[f.sort](o) };
 }

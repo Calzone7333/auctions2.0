@@ -49,6 +49,13 @@ GRANT SELECT (`id`, `event_type`, `mode`, `razorpay_order_id`, `razorpay_payment
       ON `aquection_db`.`auctionhub_payment_events` TO 'auctionhub_admin_ro'@'localhost';
 
 -- Recommended: ALTER USER 'auctionhub_admin_ro'@'localhost' WITH MAX_USER_CONNECTIONS 5;
+-- Auctions2.0 members (migration 008) and their saved auctions (migration 011), added 31 Dec 2026 for the
+-- member-data correction: counts only (id), never names, emails or phones. Needs separate approval before production.
+GRANT SELECT (`id`)
+      ON `aquection_db`.`auctionhub_users` TO 'auctionhub_admin_ro'@'localhost';
+GRANT SELECT (`user_id`, `auction_id`)
+      ON `aquection_db`.`auctionhub_saved_auctions` TO 'auctionhub_admin_ro'@'localhost';
+
 -- Verify: SHOW GRANTS FOR 'auctionhub_admin_ro'@'localhost';
 --         should show USAGE plus the 6 grants above, and nothing else.
 -- Rollback: DROP USER 'auctionhub_admin_ro'@'localhost';

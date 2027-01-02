@@ -12,7 +12,10 @@ const TABLES = Object.freeze({
   auctionhub_payment_orders: ['SELECT', 'INSERT', 'UPDATE'],
   auctionhub_payment_events: ['SELECT', 'INSERT'],
 });
-/** The shared users table: read these columns only (a running Premium period from the other application). Never written. */
+/**
+ * AuctionBank's users table: NO LONGER READ (Premium carry-over disabled, 31 Dec 2026). A column-level SELECT on these
+ * columns is still tolerated so existing accounts keep working; it can be revoked. Anything more is refused. Never written.
+ */
 export const USERS_READ_COLUMNS = Object.freeze(['id', 'account_type', 'plan_expiry_date']);
 
 /** "SELECT, UPDATE (`a`, `b`)" → [{ name: 'SELECT', columns: null }, { name: 'UPDATE', columns: ['a','b'] }] */

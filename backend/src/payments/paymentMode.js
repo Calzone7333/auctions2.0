@@ -5,10 +5,12 @@
  *   PAYMENTS_MODE=test|live         which Razorpay credentials are used; there is no default
  *   PAYMENTS_TEST_APPROVED=true     needed for test mode
  *   PAYMENTS_LIVE_APPROVED=true     needed for live mode (payments.config.js)
- *   PAYMENT_TESTER_IDS=12,15        users.id values that may use test checkout and get test Premium.
- *                                   Production: only these accounts. Elsewhere: empty = everyone (a throwaway database).
- *   PREMIUM_VERIFIED_USER_IDS=3     users.id values whose Premium, given by the other application, was checked by a person.
- *                                   Nobody else's is accepted (owner's decision 29 Dec 2026).
+ *   PAYMENT_TESTER_IDS=12,15        auctionhub_users.id values (Auctions2.0 members) that may use test checkout and get
+ *                                   test Premium. Production: only these accounts. Elsewhere: empty = everyone (a throwaway database).
+ *
+ * Premium carry-over from AuctionBank is DISABLED (owner decision 31 Dec 2026): Auctions2.0 and AuctionBank memberships
+ * are separate, and their account ids overlap, so an AuctionBank `users` row is never matched to an Auctions2.0 member.
+ * PREMIUM_VERIFIED_USER_IDS is no longer read for access; if it is set, `premiumVerifiedIgnored` is true (a warning).
  */
 const str = (v) => String(v ?? '').trim();
 const isTrue = (v) => str(v) === 'true';
@@ -29,7 +31,6 @@ export function readPaymentMode(e = process.env) {
   const isProd = str(e.NODE_ENV) === 'production';
   const mode = ['test', 'live'].includes(str(e.PAYMENTS_MODE)) ? str(e.PAYMENTS_MODE) : null;
   const testers = parseUserIds(e.PAYMENT_TESTER_IDS);
-  const verified = parseUserIds(e.PREMIUM_VERIFIED_USER_IDS);
   const testApproved = isTrue(e.PAYMENTS_TEST_APPROVED);
   /** Test checkout is limited to the list in production, and wherever a list is given. */
   const testersOnly = mode === 'test' && (isProd || testers.ids.size > 0 || testers.invalid);
@@ -40,7 +41,9 @@ export function readPaymentMode(e = process.env) {
     canCheckout: (userId) => mode === 'live' || isTester(userId),
     /** Which orders count as Premium for this account: live always; test only for a tester while the site is in test mode. */
     paidModesFor: (userId) => (isTester(userId) ? ['live', 'test'] : ['live']),
-    /** Was the Premium the other application gave this account checked by a person? */
-    otherPremiumVerified: (userId) => verified.ids.has(Number(userId)),
+    /** AuctionBank Premium never counts for an Auctions2.0 member (carry-over disabled, 31 Dec 2026). */
+    otherPremiumVerified: () => false,
+    /** PREMIUM_VERIFIED_USER_IDS is set but ignored: reported so an operator knows it has no effect. */
+    premiumVerifiedIgnored: str(e.PREMIUM_VERIFIED_USER_IDS) !== '',
   };
 }

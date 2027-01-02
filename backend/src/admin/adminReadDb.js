@@ -1,5 +1,7 @@
 /**
- * The admin panel's ACCOUNT-DATA read connection: plans (users), payments and saved auctions only.
+ * The admin panel's ACCOUNT-DATA read connection: plan status, payments and saved auctions only. Auctions2.0 figures come
+ * from auctionhub_users (id only: counts), auctionhub_saved_auctions and auctionhub_payment_orders/events; AuctionBank's
+ * `users` / `user_saved_auctions` / `payments` are read as separately labelled totals (a separate system, ids overlap).
  *
  * Why separate: the public read account (DB_USER = auctionhub_ro, docs/dba-requirements.md §2.1) may read the four
  * public tables only. Payments and account data must never be readable by it. These admin pages therefore read
@@ -26,6 +28,9 @@ export const ALLOWED_COLUMNS = Object.freeze({
   payments: ['id', 'amount', 'currency', 'status', 'description', 'created_at', 'order_id', 'payment_id', 'user_id'],
   user_saved_auctions: ['user_id', 'auction_id'],
   auctions: ['id', 'title', 'property_type', 'city_name', 'bank_name', 'is_active'],
+  // Auctions2.0 members (migration 008) and their saved auctions (migration 011): counts only, so the id column alone.
+  auctionhub_users: ['id'],
+  auctionhub_saved_auctions: ['user_id', 'auction_id'],
   // This site's own payment tables, after migrations 004 and 007 (admin.purchases.js).
   auctionhub_payment_orders: ['id', 'receipt', 'user_id', 'plan_name', 'duration_months', 'amount_paise', 'currency', 'mode', 'status', 'razorpay_order_id', 'razorpay_payment_id',
     'confirmed_by', 'failure_code', 'paid_at', 'access_starts_at', 'access_ends_at', 'refunded_paise', 'refunded_at', 'created_at'],

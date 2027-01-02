@@ -206,7 +206,7 @@ function PlanReport() {
   ];
   return (
     <div className="space-y-6">
-      <ChartCard title="Accounts by plan" description={`${formatCount(data.accounts)} accounts · from users.account_type and plan_expiry_date`} empty={!data.accounts}
+      <ChartCard title="Accounts by plan" description={`${formatCount(data.accounts)} Auctions2.0 members · Premium from paid orders on this site`} empty={!data.accounts}
         actions={<RefreshButton onClick={reload} />}
         table={{ columns: [{ key: 'label', header: 'Plan' }, { key: 'accounts', header: 'Accounts', align: 'right', format: formatCount }], rows }}>
         <BarList valueLabel="accounts" items={rows.map((r) => ({ key: r.type, label: r.label, value: r.accounts }))} />

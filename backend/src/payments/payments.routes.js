@@ -29,6 +29,7 @@ const unavailable = () => ApiError.unavailable("Online payment isn't available y
 export function createPayments(overrides = {}) {
   const cfg = overrides.cfg ?? readPaymentsConfig();
   const log = overrides.log ?? ((line) => console.warn(line));
+  if (cfg.access?.premiumVerifiedIgnored) log('[payments] PREMIUM_VERIFIED_USER_IDS is set but ignored: AuctionBank Premium carry-over is disabled.');
   const getPool = overrides.getPool ?? (() => getPaymentsPool(cfg));
   if (cfg.enabled && cfg.problems.length) log(`[payments] switched on but unavailable: ${cfg.problems.join('; ')}`);
 
@@ -44,7 +45,7 @@ export function createPayments(overrides = {}) {
 
   const service = cfg.problems.length ? null : createPaymentsService({
     cfg, log,
-    repo: overrides.repo ?? createPaymentsRepository(getPool, { legacyTimeZone: cfg.legacyTimeZone, otherPremiumVerified: cfg.access.otherPremiumVerified }),
+    repo: overrides.repo ?? createPaymentsRepository(getPool),
     gateway: overrides.gateway ?? createRazorpayGateway(cfg),
     loadPricing: overrides.loadPricing ?? loadPricing,
   });

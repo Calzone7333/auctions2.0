@@ -39,7 +39,7 @@ export function createDefaultSessionService(cfg = readAuthConfig(), overrides = 
   let tokenService;
   return createSessionService({
     cfg,
-    repo: overrides.sessionRepo ?? createSessionRepository(() => getAuthPool(cfg), { legacyTimeZone: cfg.legacyTimeZone, paidModesFor: cfg.paidModesFor, otherPremiumVerified: cfg.otherPremiumVerified }),
+    repo: overrides.sessionRepo ?? createSessionRepository(() => getAuthPool(cfg), { legacyTimeZone: cfg.legacyTimeZone, paidModesFor: cfg.paidModesFor }),
     tokens: overrides.tokens ?? (() => (tokenService ??= createTokenService(cfg))),
     checkPrerequisites: overrides.checkSessionPrerequisites
       ?? cached(() => checkSessionPrerequisites({ cfg, getPool: getAuthPool }), 30_000),

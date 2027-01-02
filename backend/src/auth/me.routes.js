@@ -29,7 +29,7 @@ export { requireAuth };
 export function createMeRouter(overrides = {}) {
   const cfg = overrides.cfg ?? readAuthConfig();
   const sessions = overrides.sessionService ?? createDefaultSessionService(cfg, overrides);
-  const repo = overrides.sessionRepo ?? createSessionRepository(() => getAuthPool(cfg), { legacyTimeZone: cfg.legacyTimeZone, paidModesFor: cfg.paidModesFor, otherPremiumVerified: cfg.otherPremiumVerified });
+  const repo = overrides.sessionRepo ?? createSessionRepository(() => getAuthPool(cfg), { legacyTimeZone: cfg.legacyTimeZone, paidModesFor: cfg.paidModesFor });
   const premiumRequired = overrides.premiumRequired ?? env.premiumAccessRequired;
   const placeholders = overrides.getPlaceholders ?? getPlaceholderImages;
   const noticeTest = overrides.noticeTest ?? noticeIndex.noticeTest;

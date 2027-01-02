@@ -21,7 +21,7 @@ async function main() {
   const pool = getPaymentsPool(cfg);
   const problems = await checkPaymentsDb(pool, cfg.db.database);
   if (problems.length) throw new Error(`Payments are not available: ${problems.join('; ')}`);
-  const repo = createPaymentsRepository(() => pool, { legacyTimeZone: cfg.legacyTimeZone, otherPremiumVerified: cfg.access.otherPremiumVerified });
+  const repo = createPaymentsRepository(() => pool);
   const r = await reconcile({ cfg, repo, gateway: createRazorpayGateway(cfg), days, apply: args.includes('--apply') });
   console.log(`${r.mode.toUpperCase()} mode, last ${days} day(s): ${r.checked} order(s) checked, ${r.failedLookups} could not be looked up, ${r.findings.length} difference(s)${r.applied ? '' : ' (report only)'}.`);
   for (const f of r.findings) console.log(`  ${f.action} ${f.order} ${f.payment}${f.outcome ? ` -> ${f.outcome}` : ''}`);

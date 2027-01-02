@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, Crown, FlaskConical, IndianRupee, RotateCcw } from 'lucide-react';
 import { Badge, EmptyState } from '@/components/ui';
 import { formatCount, formatDate, formatDateTime, formatINR } from '@/utils/format';
 import { adminService } from '../services/adminService';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { AdminError, RefreshButton } from './feedback';
+import { ADMIN_PATHS } from '../config';
+import { useCan } from '../context/AdminSessionContext';
 import { StatCard } from './charts';
 import { DataTable, FilterBar, FilterSelect, TableFooter } from './data';
 
@@ -15,6 +18,19 @@ const STATUS = {
 export const ModeBadge = ({ mode }) => (mode === 'live' ? <Badge tone="success">LIVE</Badge> : <Badge tone="warning">TEST</Badge>);
 const Id = ({ children }) => <span className="font-mono text-xs text-slate-600">{children ?? '—'}</span>;
 
+/**
+ * The buyer: an Auctions2.0 member (auctionhub_users.id), never an AuctionBank account. Links to that member's page
+ * only for admins who may open the member directory (users:read); the server checks this again on the page.
+ */
+export function MemberRef({ id }) {
+  const canOpen = useCan('users:read');
+  if (id == null) return '—';
+  const label = `Member #${id}`;
+  return canOpen
+    ? <Link to={ADMIN_PATHS.user(id)} className="font-medium text-brand-700 hover:text-brand-900">{label}</Link>
+    : <span title="Auctions2.0 member id">{label}</span>;
+}
+
 const columns = [
   { key: 'createdAt', header: 'Created', className: 'whitespace-nowrap', render: (p) => formatDateTime(p.createdAt) },
   { key: 'mode', header: 'Mode', render: (p) => <ModeBadge mode={p.mode} /> },
@@ -24,7 +40,7 @@ const columns = [
     key: 'amount', header: 'Amount', align: 'right', className: 'tabular-nums whitespace-nowrap',
     render: (p) => <>{formatINR(p.amount)}{p.refundedAmount > 0 && <span className="block text-xs text-slate-500">{formatINR(p.refundedAmount)} refunded</span>}</>,
   },
-  { key: 'account', header: 'Account #', hideBelow: 'sm', className: 'tabular-nums', render: (p) => p.accountId },
+  { key: 'account', header: 'Member', hideBelow: 'sm', className: 'tabular-nums', render: (p) => <MemberRef id={p.accountId} /> },
   { key: 'access', header: 'Premium period', hideBelow: 'md', className: 'whitespace-nowrap', render: (p) => (p.accessEndsAt ? `${formatDate(p.accessStartsAt)} – ${formatDate(p.accessEndsAt)}` : '—') },
   { key: 'ids', header: 'Razorpay order / payment', hideBelow: 'lg', render: (p) => <><Id>{p.razorpayOrderId}</Id><br /><Id>{p.razorpayPaymentId}</Id></> },
 ];

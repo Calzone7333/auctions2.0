@@ -1,10 +1,13 @@
 /**
- * Read-only admin figures beyond the auction catalogue: plan status (from `users`), payments, auction media,
- * saved auctions and blogs. Schema verified read-only against aquection_db on 25 Dec 2026
+ * Read-only admin figures beyond the auction catalogue: Auctions2.0 plan status (from its own paid orders), payments,
+ * auction media, saved auctions and blogs. AuctionBank's figures (`users`, `user_saved_auctions`, `payments`) are a
+ * SEPARATE system: they are shown only as separately labelled, read-only totals and never matched to a member by id
+ * (owner decision 31 Dec 2026; the two systems' ids overlap). Schema verified read-only against aquection_db on 25 Dec 2026
  * (docs/admin-management-plan.md §1.1). SELECT only.
  *
  * Privacy (owner decision 25 Dec 2026: aggregate counts are fine, personal details are not):
- *   - `users` is read through COUNT/SUM/GROUP BY only. No name, email, phone, password hash, token or id leaves here.
+ *   - `auctionhub_users` and AuctionBank `users` are read through COUNT/SUM/GROUP BY only. No name, email, phone,
+ *     password hash, token or id leaves here.
  *   - `payments` rows are returned WITHOUT customer_name / customer_email / customer_phone / user_id, and with the
  *     gateway order id cut to its last 4 characters. tests/admin.insights.test.js checks every statement for this.
  *
@@ -37,9 +40,29 @@ const nonEmpty = (col) => `(${col} IS NOT NULL AND TRIM(${col}) <> '')`;
  * `query` = the main read pool. `accountQuery` = the admin account-data pool (adminReadDb.js) for users, payments and
  * saved auctions; it defaults to `query`, so nothing changes until ADMIN_READ_DB_USER is configured.
  */
-export function createInsightsRepository(query, { accountQuery = query } = {}) {
+export function createInsightsRepository(query, { accountQuery = query, premiumModes = () => ['live'] } = {}) {
+  const modes = () => { const m = premiumModes(); return m.length ? m : ['live']; };
+  /** Per member: is a paid, unrefunded Auctions2.0 period running now, and when does the latest one end (UTC). */
+  const perMember = `SELECT user_id, SUM(access_starts_at <= UTC_TIMESTAMP(6) AND access_ends_at > UTC_TIMESTAMP(6)) AS running,
+                            MAX(access_ends_at) AS endsAt
+                       FROM auctionhub_payment_orders WHERE status = 'paid' AND refunded_at IS NULL AND mode IN (?) GROUP BY user_id`;
   return {
-    /** Plan status counts from users.account_type and users.plan_expiry_date. No row-level data. */
+    /** Auctions2.0 Premium from its own paid orders (counts only). The modes counted are those the site counts now. */
+    async memberPlans() {
+      const [[members], [t], byExpiryMonth, byMode] = await Promise.all([
+        accountQuery('SELECT COUNT(id) AS n FROM auctionhub_users'),
+        accountQuery(`SELECT COUNT(*) AS buyers, SUM(running > 0) AS current,
+                             SUM(running > 0 AND endsAt <= UTC_TIMESTAMP(6) + INTERVAL 30 DAY) AS expiringSoon,
+                             SUM(running = 0 AND endsAt <= UTC_TIMESTAMP(6)) AS expired
+                        FROM (${perMember}) x`, [modes()]),
+        accountQuery(`SELECT DATE_FORMAT(endsAt, '%Y-%m') AS m, COUNT(*) AS n FROM (${perMember}) x GROUP BY m ORDER BY m`, [modes()]),
+        accountQuery(`SELECT mode, COUNT(DISTINCT user_id) AS buyers, COUNT(*) AS orders FROM auctionhub_payment_orders
+                       WHERE status = 'paid' AND refunded_at IS NULL GROUP BY mode`),
+      ]);
+      return { members: num(members.n), t, byExpiryMonth, byMode, modes: modes() };
+    },
+
+    /** AuctionBank (separate system, read-only): plan status counts from users.account_type / plan_expiry_date. */
     async plans(now, soon) {
       const [byType, byExpiryMonth] = await Promise.all([
         accountQuery(`SELECT COALESCE(account_type, 'NOT_SET') AS t, COUNT(id) AS n,
@@ -133,15 +156,22 @@ export function createInsightsRepository(query, { accountQuery = query } = {}) {
       return { rows, total: Number(total) };
     },
 
+    /** Auctions2.0 members' saved auctions (auctionhub_saved_auctions). */
     async saved() {
       const [[t], top] = await Promise.all([
-        accountQuery('SELECT COUNT(*) AS total, COUNT(DISTINCT user_id) AS accounts, COUNT(DISTINCT auction_id) AS auctions FROM user_saved_auctions'),
+        accountQuery('SELECT COUNT(*) AS total, COUNT(DISTINCT user_id) AS accounts, COUNT(DISTINCT auction_id) AS auctions FROM auctionhub_saved_auctions'),
         accountQuery(`SELECT s.auction_id AS id, s.n, a.id AS aid, a.title, a.property_type, a.city_name, a.bank_name, a.is_active
-                 FROM (SELECT auction_id, COUNT(*) AS n FROM user_saved_auctions WHERE auction_id IS NOT NULL GROUP BY auction_id) s
+                 FROM (SELECT auction_id, COUNT(*) AS n FROM auctionhub_saved_auctions GROUP BY auction_id) s
                  LEFT JOIN auctions a ON a.id = s.auction_id
                 ORDER BY s.n DESC, s.auction_id DESC LIMIT 10`),
       ]);
       return { t, top };
+    },
+
+    /** AuctionBank (separate system, read-only): its saved-auction totals only. */
+    async legacySaved() {
+      const [t] = await accountQuery('SELECT COUNT(*) AS total, COUNT(DISTINCT user_id) AS accounts FROM user_saved_auctions');
+      return t;
     },
 
     async blogs(f) {
@@ -187,7 +217,8 @@ export function createInsightsService({ repo, getPlaceholders = async () => new 
     }
   };
 
-  async function subscriptions() {
+  /** AuctionBank's own plan figures: a separate system, shown separately and never combined with Auctions2.0's. */
+  async function auctionBankPlans() {
     const n = now();
     const { byType, byExpiryMonth } = await repo.plans(n, addDaysIST(n, 30));
     const types = byType.map((r) => ({
@@ -195,12 +226,41 @@ export function createInsightsService({ repo, getPlaceholders = async () => new 
     })).sort((a, b) => ['PREMIUM', 'FREE', 'NOT_SET'].indexOf(a.type) - ['PREMIUM', 'FREE', 'NOT_SET'].indexOf(b.type));
     const premium = types.find((t) => t.type === 'PREMIUM') ?? { accounts: 0, current: 0, expired: 0, expiringSoon: 0, noExpiry: 0 };
     return {
-      source: 'users.account_type + users.plan_expiry_date',
+      source: 'AuctionBank users.account_type + users.plan_expiry_date (separate system, read-only)',
       accounts: types.reduce((s, t) => s + t.accounts, 0),
       premium: { accounts: premium.accounts, current: premium.current, expired: premium.expired, expiringSoon: premium.expiringSoon, noExpiry: premium.noExpiry },
       byType: types,
       expiryByMonth: byExpiryMonth.map((r) => ({ month: r.m, count: num(r.n) })),
       planTablesExist: false,
+      asOf: istToIso(n).iso,
+    };
+  }
+
+  /**
+   * Auctions2.0 subscriptions: members of this site (auctionhub_users) and their Premium from this site's own paid
+   * orders (auctionhub_payment_orders). Counts only. AuctionBank's figures follow separately under `auctionBank`.
+   */
+  async function subscriptions() {
+    const n = now();
+    const { members, t, byExpiryMonth, byMode, modes } = await repo.memberPlans();
+    const current = num(t.current);
+    const auctionBank = await (async () => {
+      try { const b = await auctionBankPlans(); return { available: true, source: b.source, accounts: b.accounts, premium: b.premium, byType: b.byType }; }
+      catch (e) { return { available: false, reason: GRANT_ERRORS.has(e.code) ? 'the database account is missing a read permission' : 'could not be loaded' }; }
+    })();
+    return {
+      source: 'Auctions2.0 auctionhub_users + paid auctionhub_payment_orders',
+      modes,
+      accounts: members,
+      premium: { accounts: num(t.buyers), current, expired: num(t.expired), expiringSoon: num(t.expiringSoon), noExpiry: 0 },
+      byType: [
+        { type: 'PREMIUM', accounts: current, noExpiry: 0, current, expired: 0, expiringSoon: num(t.expiringSoon) },
+        { type: 'FREE', accounts: Math.max(members - current, 0), noExpiry: 0, current: 0, expired: 0, expiringSoon: 0 },
+      ],
+      expiryByMonth: byExpiryMonth.map((r) => ({ month: r.m, count: num(r.n) })),
+      byMode: byMode.map((r) => ({ mode: r.mode, buyers: num(r.buyers), orders: num(r.orders) })),
+      planTablesExist: true,
+      auctionBank,
       asOf: istToIso(n).iso,
     };
   }
@@ -294,6 +354,10 @@ export function createInsightsService({ repo, getPlaceholders = async () => new 
           title: r.aid != null ? toCard(r).title : null,
           city: cleanText(r.city_name) ?? null, bankName: cleanText(r.bank_name), listed: flag(r.is_active),
         })),
+        source: 'Auctions2.0 auctionhub_saved_auctions',
+        // AuctionBank's saved auctions: a separate system, totals only, never combined with the figures above.
+        auctionBank: await repo.legacySaved().then((b) => ({ available: true, total: num(b.total), accounts: num(b.accounts) }))
+          .catch((e) => ({ available: false, reason: GRANT_ERRORS.has(e.code) ? 'the database account is missing a read permission' : 'could not be loaded' })),
       };
     }),
 
