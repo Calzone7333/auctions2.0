@@ -105,10 +105,48 @@ export function auctionRuleErrors(values, changed, { creating, now }) {
   return details;
 }
 
-/** Existing public IDs: the first 4 letters of the bank (CANA…, INDI…, STAT…) or PROP, then 11 digits. */
-export function propertyIdFor(bankName, digits = () => String(randomInt(10_000_000_000, 99_999_999_999))) {
-  const letters = String(bankName ?? '').toUpperCase().replace(/[^A-Z]/g, '');
-  return `${letters.length >= 4 ? letters.slice(0, 4) : 'PROP'}${digits()}`;
+/** 11 random digits, 10000000000–99999999999: the range of AuctionBank's nextLong(10000000000L, 100000000000L). */
+export const propertyIdDigits = () => String(randomInt(10_000_000_000, 100_000_000_000));
+
+/**
+ * Public property ID, the same rule as AuctionBank (AuctionController.java: create, update, batch-update, batch-insert):
+ *   letters = bank name with everything but A–Z/a–z removed, then upper-cased
+ *   4+ letters → the first 4 (Canara Bank → CANA) · 1–3 letters → padded with X (SBI → SBIX, UCO → UCOX) · none → PROP
+ * then 11 random digits. Only used for NEW auctions: an existing property_id is never regenerated or changed.
+ * Uniqueness comes from the UNIQUE index on auctions.property_id; createAuctionCore retries a clash.
+ */
+export function propertyIdFor(bankName, digits = propertyIdDigits) {
+  const letters = String(bankName ?? '').replace(/[^A-Za-z]/g, '').toUpperCase();
+  const prefix = letters.length >= 4 ? letters.slice(0, 4) : letters ? letters.padEnd(4, 'X') : 'PROP';
+  return `${prefix}${digits()}`;
+}
+
+/** Inserts tried before a property_id clash (ER_DUP_ENTRY on the UNIQUE index) is given up. */
+export const PROPERTY_ID_ATTEMPTS = 5;
+
+/**
+ * The one way an auction row is created: manual Add today, bulk import later. Call it inside a writer transaction
+ * (createWriteService.createAuction holds the `auctionhub_admin_create_auction` lock around it).
+ *   values        column → value, already validated, incl. created_at / updated_at / created_by_email
+ *   bankName      the bank as entered, for the property_id prefix
+ *   newPropertyId (bankName) => string, defaults to propertyIdFor
+ * Refuses an exact duplicate (same bank, title and auction date) with 409 ADMIN_DUPLICATE_AUCTION.
+ * `id` comes from AUTO_INCREMENT; property_id is generated here and never taken from the request.
+ * → the new auction id
+ */
+export async function createAuctionCore(conn, { values, bankName, newPropertyId = propertyIdFor }) {
+  const existing = await writeRepository.duplicateAuction(conn, { bankName: values.bank_name, title: values.title, auctionDate: values.auction_date });
+  if (existing) {
+    throw ApiError.conflict(`An auction with the same bank, title and auction date already exists (ID ${existing}). Nothing was saved.`, 'ADMIN_DUPLICATE_AUCTION');
+  }
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      // auctions has two unique keys, id (never inserted) and property_id, so ER_DUP_ENTRY here is a property_id clash.
+      return await writeRepository.insertAuction(conn, { ...values, property_id: newPropertyId(bankName) });
+    } catch (e) {
+      if (e?.code !== 'ER_DUP_ENTRY' || attempt >= PROPERTY_ID_ATTEMPTS) throw e;
+    }
+  }
 }
 
 const toColumnValue = (field, v) => (field === 'listed' ? (v ? 1 : 0) : v ?? null);
@@ -150,19 +188,7 @@ export function createWriteService({ getPool, readQuery, clearCaches = () => {},
       const values = Object.fromEntries(Object.entries(AUCTION_COLUMNS).filter(([f]) => body[f] !== undefined).map(([f, c]) => [c, toColumnValue(f, body[f])]));
       Object.assign(values, { created_at: t, updated_at: t, created_by_email: admin.email });
       const record = await run(async (conn) => {
-        const existing = await writeRepository.duplicateAuction(conn, { bankName: values.bank_name, title: values.title, auctionDate: values.auction_date });
-        if (existing) {
-          throw ApiError.conflict(`An auction with the same bank, title and auction date already exists (ID ${existing}). Nothing was saved.`, 'ADMIN_DUPLICATE_AUCTION');
-        }
-        let id;
-        for (let attempt = 0; ; attempt += 1) {
-          try {
-            id = await writeRepository.insertAuction(conn, { ...values, property_id: newPropertyId(body.bankName) });
-            break;
-          } catch (e) {
-            if (e?.code !== 'ER_DUP_ENTRY' || attempt >= 4) throw e;
-          }
-        }
+        const id = await createAuctionCore(conn, { values, bankName: body.bankName, newPropertyId });
         return toAuctionRecord(await writeRepository.auction(conn, id));
       }, { lock: 'auctionhub_admin_create_auction' });
       await after(admin, 'auction.create', 'auctions', record.id, Object.keys(body).filter((f) => body[f] != null));

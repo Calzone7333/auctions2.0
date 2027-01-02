@@ -36,7 +36,7 @@ Legend:
 | Column | Type | Add | Edit | Rule |
 |---|---|:-:|:-:|---|
 | `id` | bigint PK auto | — | RO | Assigned by MySQL |
-| `property_id` | varchar(255) UNIQUE, all filled | server-generated | RO | Public ID used in `/properties/:id`. Existing format is a 4-letter bank prefix plus 11 digits (`PROP…` 5,667, `CANA…` 1,087, …). The format is pending confirmation with the other app (§5). |
+| `property_id` | varchar(255) UNIQUE, all filled | server-generated | RO | Public ID used in `/properties/:id`. Existing format is a 4-letter bank prefix plus 11 digits (`PROP…` 5,667, `CANA…` 1,087, …). `propertyIdFor` matches AuctionBank's AuctionController rule: first 4 letters, 1–3 letters padded with X (`SBI` → `SBIX`), no letters → `PROP`. Generated only for new auctions inside `createAuctionCore`, with a retry on a UNIQUE clash; existing IDs are never changed. |
 | `title` | text | ✓ | ✓ | 5–255 characters (the longest existing title is 105) |
 | `bank_name` | text | ✓ | ✓ | ≤120 (existing max 64); suggested from the bank list |
 | `city_name` | text | ✓ | ✓ | ≤80; suggested from the city list |

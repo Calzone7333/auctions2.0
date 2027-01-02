@@ -4,7 +4,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { findWriterGrantProblems, readWriterConfig, WRITABLE_TABLES } from '../src/admin/writerDb.js';
-import { createWriteService, auctionRuleErrors, propertyIdFor, readTimeOf, nowIstMicro, toAuctionRecord, blogVersion } from '../src/admin/admin.write.service.js';
+import { createWriteService, createAuctionCore, auctionRuleErrors, propertyIdFor, propertyIdDigits, PROPERTY_ID_ATTEMPTS, readTimeOf, nowIstMicro, toAuctionRecord, blogVersion } from '../src/admin/admin.write.service.js';
 import { AUCTION_COLUMNS } from '../src/admin/admin.write.repository.js';
 import { createLogAuditSink } from '../src/admin/admin.audit.js';
 
@@ -179,11 +179,78 @@ describe('rules and shaping', () => {
     assert.deepEqual(auctionRuleErrors({ ...v, emdAmount: null, auctionEndDate: null, auctionDate: '2026-12-01 10:00:00' }, [], { creating: true, now: NOW }).map((d) => d.field), ['auctionDate']);
   });
 
-  test('public IDs follow the existing pattern: 4 bank letters or PROP, then 11 digits', () => {
-    assert.equal(propertyIdFor('Canara Bank', () => '12345678901'), 'CANA12345678901');
-    assert.equal(propertyIdFor('State Bank of India', () => '12345678901'), 'STAT12345678901');
-    assert.equal(propertyIdFor('UCO', () => '12345678901'), 'PROP12345678901');
-    assert.match(propertyIdFor('Indian Bank'), /^INDI\d{11}$/);
+  test('public IDs follow AuctionBank exactly: 4 bank letters, 1–3 letters padded with X, or PROP; then 11 digits', () => {
+    const d = () => '12345678901';
+    const cases = [
+      ['Canara Bank', 'CANA'], ['State Bank of India', 'STAT'], ['Indian Bank', 'INDI'], ['HDFC Bank Limited', 'HDFC'], ['IDBI', 'IDBI'],
+      ['SBI', 'SBIX'], ['UCO', 'UCOX'], ['sbi', 'SBIX'], ['S.B.I.', 'SBIX'], ['J&K Bank', 'JKBA'], ['J&K', 'JKXX'], ['YE', 'YEXX'], ['A', 'AXXX'],
+      ['  Punjab National Bank ', 'PUNJ'], ['123 Finance', 'FINA'],
+      [null, 'PROP'], [undefined, 'PROP'], ['', 'PROP'], ['   ', 'PROP'], ['123', 'PROP'], ['&-.', 'PROP'],
+    ];
+    for (const [bank, prefix] of cases) assert.equal(propertyIdFor(bank, d), `${prefix}12345678901`, String(bank));
+    // AuctionBank keeps only A–Z/a–z before upper-casing, so non-English letters add nothing to the prefix.
+    assert.equal(propertyIdFor('Straße', d), 'STRA12345678901');
+    assert.equal(propertyIdFor('ßank', d), 'ANKX12345678901');
+    for (const bank of ['Indian Bank', 'SBI', null]) assert.match(propertyIdFor(bank), /^[A-Z]{4}\d{11}$/);
+  });
+
+  test('the 11 digits stay in AuctionBank\'s range 10000000000–99999999999', () => {
+    for (let i = 0; i < 2000; i += 1) {
+      const n = Number(propertyIdDigits());
+      assert.ok(Number.isInteger(n) && n >= 10_000_000_000 && n <= 99_999_999_999, String(n));
+    }
+  });
+
+  test('createAuctionCore: duplicate guard, generated property_id, retry on a clash, gives up after the limit', async () => {
+    const values = { title: 'New flat title', bank_name: 'SBI', auction_date: '2027-01-01 10:00:00', created_at: 't', updated_at: 't', created_by_email: ADMIN.email };
+    const connWith = (failures, code = 'ER_DUP_ENTRY', duplicateId = null) => {
+      const inserts = [];
+      return { inserts, query: async (sql, params) => {
+        if (/^SELECT id FROM auctions WHERE bank_name/.test(sql)) return [duplicateId ? [{ id: duplicateId }] : []];
+        if (/^INSERT INTO auctions/.test(sql)) {
+          inserts.push(params);
+          if (inserts.length <= failures) throw Object.assign(new Error('Duplicate entry'), { code });
+          return [{ insertId: 42 }];
+        }
+        throw new Error(`unexpected: ${sql}`);
+      } };
+    };
+    const ids = [];
+    const gen = (bank) => { const id = propertyIdFor(bank, () => String(10_000_000_000 + ids.length)); ids.push(id); return id; };
+
+    const ok = connWith(0);
+    assert.equal(await createAuctionCore(ok, { values, bankName: 'SBI', newPropertyId: gen }), 42);
+    assert.equal(ok.inserts.length, 1);
+    assert.ok(ok.inserts[0].includes('SBIX10000000000'), 'property_id generated from the bank, SBI → SBIX');
+
+    ids.length = 0;
+    const clash = connWith(PROPERTY_ID_ATTEMPTS - 1);
+    assert.equal(await createAuctionCore(clash, { values, bankName: 'SBI', newPropertyId: gen }), 42);
+    assert.equal(clash.inserts.length, PROPERTY_ID_ATTEMPTS, 'a clash is retried with a new property_id');
+    assert.equal(new Set(ids).size, PROPERTY_ID_ATTEMPTS, 'every attempt uses a fresh ID');
+
+    const always = connWith(Infinity);
+    await assert.rejects(createAuctionCore(always, { values, bankName: 'SBI' }), (e) => e.code === 'ER_DUP_ENTRY');
+    assert.equal(always.inserts.length, PROPERTY_ID_ATTEMPTS, 'gives up after the limit');
+
+    const other = connWith(1, 'ER_NO_DEFAULT_FOR_FIELD');
+    await assert.rejects(createAuctionCore(other, { values, bankName: 'SBI' }), (e) => e.code === 'ER_NO_DEFAULT_FOR_FIELD');
+    assert.equal(other.inserts.length, 1, 'other errors are not retried');
+
+    const dup = connWith(0, 'ER_DUP_ENTRY', 12503);
+    await assert.rejects(createAuctionCore(dup, { values, bankName: 'SBI' }), (e) => e.code === 'ADMIN_DUPLICATE_AUCTION' && e.status === 409);
+    assert.equal(dup.inserts.length, 0, 'an exact duplicate inserts nothing');
+  });
+
+  test('manual Add goes through createAuctionCore with the injected generator; property_id never comes from the body', async () => {
+    const { pool, statements } = fakePool({ auction: AUCTION_ROW, blog: BLOG_ROW });
+    const seen = [];
+    const s = createWriteService({ getPool: () => pool, readQuery: pool, now: () => '2026-12-25 10:00:00.000000', newPropertyId: (bank) => { seen.push(bank); return propertyIdFor(bank, () => '12345678901'); } });
+    await s.createAuction(ADMIN, { title: 'New flat title', bankName: 'UCO', city: 'Chennai', propertyType: 'Flat', reservePrice: '100.00', auctionDate: '2027-01-01 10:00:00', listed: false });
+    assert.deepEqual(seen, ['UCO']);
+    const insert = statements.find((x) => /^INSERT INTO auctions/.test(x));
+    assert.match(insert, /`property_id`/);
+    assert.ok(statements.some((x) => x === 'SELECT GET_LOCK(?, 10) AS ok'), 'runs under the create lock');
   });
 
   test('time, read time and the editor record', () => {
