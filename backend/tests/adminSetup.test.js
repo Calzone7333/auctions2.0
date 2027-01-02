@@ -79,7 +79,9 @@ describe('creating the account', () => {
     assert.deepEqual(res.body.data, { admin: { id: 1, email: 'owner@example.com', fullName: 'Asha Raman', role: 'SUPER_ADMIN' }, nextStep: 'LOGIN' });
     assert.match(rows[0].passwordHash, /^\$2a\$12\$.{53}$/);
     assert.ok(!(res.headers['set-cookie'] ?? []).some((c) => c.startsWith('ah_admin=')));
-    assert.equal(calls.logs.length, 1); assert.doesNotMatch(calls.logs[0], /owner@|Harbour|kkkk|\$2a/);
+    // The setup notice plus its audit line (admin.audit.js): neither carries the email, password, key or hash.
+    assert.equal(calls.logs.length, 2); for (const l of calls.logs) assert.doesNotMatch(l, /owner@|Harbour|kkkk|\$2a/);
+    assert.match(calls.logs[1], /^\[admin-audit\] .*"action":"admin\.setup"/);
     const login = await send(app, '/login', { email: 'owner@example.com', password: BODY.password });
     assert.equal(login.status, 200, JSON.stringify(login.body)); assert.equal(login.body.data.mustChangePassword, false); assert.equal(login.body.data.admin.role, 'SUPER_ADMIN');
   });

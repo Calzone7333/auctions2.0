@@ -51,7 +51,7 @@ function UserRecord() {
             { label: `Active ${SITE.name} sign-ins`, value: formatCount(u.activeSessions), wide: true },
           ]} />
           <p className="mt-4 text-xs text-slate-500">
-            Read-only. Blocking, role changes and deletion aren&apos;t available: this account is shared with another application and those actions haven&apos;t been approved.
+            Read-only Auctions2.0 member. Premium comes only from this member&apos;s own purchases on this site; AuctionBank accounts are separate. Blocking, role changes and deletion haven&apos;t been approved.
           </p>
         </Panel>
       </div>

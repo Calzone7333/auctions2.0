@@ -1,10 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, Route } from 'react-router-dom';
-import { SearchX } from 'lucide-react';
+import { Lock, SearchX } from 'lucide-react';
 import { Button, EmptyState, Spinner } from '@/components/ui';
 import AdminRoute from './components/AdminRoute';
 import { ADMIN_PATHS } from './config';
 import { PageHeader } from './components/feedback';
+import PermissionGuard from './components/PermissionGuard';
 
 // Each admin page is its own chunk, and none of it is loaded by public-site visitors.
 const AdminLayout = lazy(() => import('./components/layout/AdminLayout'));
@@ -36,6 +37,17 @@ const FullSpinner = () => <div className="grid min-h-screen place-items-center b
 
 function AdminShell() {
   return <Suspense fallback={<FullSpinner />}><Outlet /></Suspense>;
+}
+
+/** Shown to ADMIN and VIEWER on Super Admin pages. The server answers 403 SUPER_ADMIN_REQUIRED to them as well. */
+export function SuperAdminOnly() {
+  return (
+    <>
+      <PageHeader title="Admin management" />
+      <EmptyState icon={Lock} title="Super Admin only" description="Only a Super Admin can see and manage admin accounts."
+        action={<Button to={ADMIN_PATHS.dashboard}>Go to dashboard</Button>} />
+    </>
+  );
 }
 
 export function AdminNotFound() {
@@ -72,7 +84,11 @@ export const adminRoutes = (
         <Route path="blogs" element={<Blogs />} />
         <Route path="blogs/new" element={<BlogForm />} />
         <Route path="blogs/:id/edit" element={<BlogForm />} />
-        <Route path="admins" element={<AdminAccounts />} />
+        {/* Super Admin only: without admins:read this shows "not available"; the server refuses the data anyway. */}
+        <Route path="admin-management" element={<PermissionGuard permission="admins:read" fallback={<SuperAdminOnly />}><AdminAccounts /></PermissionGuard>} />
+        <Route path="admins" element={<Navigate to={ADMIN_PATHS.admins} replace />} />
+        {/* Insights are the Reports page (the dashboard shows the headline figures). */}
+        <Route path="insights" element={<Navigate to={ADMIN_PATHS.reports} replace />} />
         <Route path="users" element={<Users />} />
         <Route path="users/:id" element={<UserDetails />} />
         <Route path="banks" element={<Banks />} />

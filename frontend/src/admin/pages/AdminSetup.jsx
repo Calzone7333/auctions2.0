@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Mail, ShieldCheck, User } from 'lucide-react';
+import { KeyRound, Mail, ShieldCheck, User } from 'lucide-react';
 import { Button, FormAlert, Input, PasswordInput, PasswordStrengthMeter, Spinner } from '@/components/ui';
 import { useForm } from '@/hooks/useForm';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -11,12 +11,20 @@ import { ADMIN_PATHS } from '../config';
 import { Shell } from './AdminLogin';
 
 const keyFrom = (hash) => new URLSearchParams(String(hash).replace(/^#/, '')).get('key') ?? '';
+/**
+ * Development builds only (`vite` dev server; the constant false in a production build): without a key, or with one the
+ * server refuses, ask for the key instead of silently showing the sign-in page, so a link that lost its #key= part can be
+ * recovered by pasting the key. The server still checks it exactly as before. Production keeps the silent redirect, so a
+ * stranger there can't tell that a setup page exists.
+ */
+const keyPromptEnabled = () => import.meta.env.DEV === true;
 const EMPTY = { fullName: '', email: '', password: '', confirmPassword: '' };
 
 /**
  * /admin/setup#key=<ADMIN_SETUP_KEY>: creates the FIRST administrator, always SUPER_ADMIN (the server sets the role).
  * The key is in the fragment, which browsers never send to a server or in a Referer, and it is removed from the address
- * bar at once. Without a valid key, or once any admin exists, the server says closed and only the normal sign-in is shown.
+ * bar at once. Without a valid key, or once any admin exists, the server says closed and only the normal sign-in is shown
+ * (in a development build: the setup-key field, see keyPromptEnabled).
  */
 export default function AdminSetup() {
   useDocumentTitle('Admin setup');
@@ -62,7 +70,10 @@ export default function AdminSetup() {
     },
   });
 
-  if (!key || state.status === 'closed') return <Navigate to={ADMIN_PATHS.login} replace />;
+  if (!key || state.status === 'closed') {
+    if (!keyPromptEnabled()) return <Navigate to={ADMIN_PATHS.login} replace />;
+    return <KeyPrompt refused={Boolean(key)} onKey={(k) => { setAlert(null); setKey(k); setAttempt((n) => n + 1); }} />;
+  }
   if (state.status === 'checking') return <Shell><div className="py-10"><Spinner /></div></Shell>;
   if (state.status === 'error') {
     return (
@@ -94,6 +105,29 @@ export default function AdminSetup() {
       <p className="mt-6 flex items-center gap-1.5 text-xs text-slate-500">
         <ShieldCheck className="size-3.5 shrink-0 text-success-600" />After this, setup closes permanently and only the sign-in page remains.
       </p>
+    </Shell>
+  );
+}
+
+/** Development only: paste the one-time setup key. Nothing is stored; the server decides whether it opens setup. */
+function KeyPrompt({ refused, onKey }) {
+  const [value, setValue] = useState('');
+  const submit = (e) => { e.preventDefault(); const k = value.trim(); setValue(''); if (k) onKey(k); };
+  return (
+    <Shell>
+      <h1 className="text-2xl">Admin setup</h1>
+      <p className="mt-1 text-sm text-slate-500">Paste the one-time setup key to create the first Super Admin.</p>
+      {refused && (
+        <FormAlert tone="warning" className="mt-6" title="Setup is not open">
+          That key isn&apos;t valid, or setup has already been completed. If an administrator already exists, use the sign-in page.
+        </FormAlert>
+      )}
+      <form onSubmit={submit} noValidate className="mt-6 space-y-4">
+        <PasswordInput label="Setup key" name="setupKey" autoComplete="off" spellCheck={false} required value={value} onChange={(e) => setValue(e.target.value)} />
+        <Button type="submit" className="w-full" icon={KeyRound} disabled={!value.trim()}>Continue</Button>
+      </form>
+      <p className="mt-6 text-center text-sm"><a href={ADMIN_PATHS.login} className="font-medium text-brand-700 hover:text-brand-900">Go to sign in</a></p>
+      <p className="mt-4 text-xs text-slate-400">Shown in development builds only.</p>
     </Shell>
   );
 }

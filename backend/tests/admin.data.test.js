@@ -1,7 +1,8 @@
 // Admin SQL builders and service logic. Pure: fake repositories, no database connection.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAdminAuctionQuery, buildGroupReport, buildUserListQuery, statusCase, ADMIN_USER_COLUMNS } from '../src/admin/admin.queries.js';
+import { buildAdminAuctionQuery, buildGroupReport, buildUserListQuery, statusCase, ADMIN_USER_COLUMNS, MEMBER_PREMIUM_JOIN, adminUserColumns } from '../src/admin/admin.queries.js';
+import { createAdminUserRepository } from '../src/admin/admin.repository.js';
 import { createAdminService, mergeGroups, fillMonths, toAdminUser } from '../src/admin/admin.service.js';
 import { auctionListSchema, userListSchema } from '../src/admin/admin.schemas.js';
 import { deriveStatus, CATEGORY_SLUGS, categoryName } from '../src/utils/auctionMapper.js';
@@ -61,8 +62,38 @@ describe('SQL builders', () => {
     }
     const q = buildUserListQuery(parse(userListSchema, { q: 'asha', role: 'ADMIN', accountType: 'PREMIUM', status: 'blocked', sort: 'email' }));
     assert.equal(placeholders(q.where), q.params.length);
-    assert.deepEqual(q.params, ['%asha%', '%asha%', 'ADMIN', 'PREMIUM']);
-    assert.match(q.orderBy, /^email ASC/);
+    assert.deepEqual(q.params, ['%asha%', '%asha%', 'ADMIN']);
+    assert.match(q.where, /IFNULL\(p\.running, 0\) > 0/, 'Premium = a running paid Auctions2.0 order, not a stored column');
+    assert.match(q.orderBy, /^u\.email ASC/);
+    const locked = buildUserListQuery(parse(userListSchema, { status: 'locked', accountType: 'FREE' }), 'Asia/Kolkata');
+    assert.equal(placeholders(locked.where), locked.params.length);
+    assert.deepEqual(locked.params, ['Asia/Kolkata'], 'lock_time compared in the sign-in clock');
+    assert.match(locked.where, /u\.lock_time/);
+  });
+
+  test('member queries read Auctions2.0 tables only, never AuctionBank users by id', () => {
+    assert.match(MEMBER_PREMIUM_JOIN, /FROM auctionhub_payment_orders/);
+    assert.match(MEMBER_PREMIUM_JOIN, /status = 'paid' AND refunded_at IS NULL AND mode IN \(\?\)/);
+    for (const col of ['account_type', 'plan_expiry_date', 'locked_until']) assert.ok(!new RegExp(`\\b${col}\\b`).test(ADMIN_USER_COLUMNS), col);
+    assert.match(ADMIN_USER_COLUMNS, /^u\.id, u\.full_name/);
+    const [cols, params] = adminUserColumns('Asia/Kolkata');
+    assert.equal(placeholders(cols), params.length);
+  });
+
+  test('member repository: every statement names auctionhub_* tables only', async () => {
+    const calls = [];
+    const pool = { query: async (sql, params) => { calls.push({ sql, params }); return [/COUNT\(/.test(sql) ? [{ total: 0, n: 0 }] : [{ id: 1 }]]; } };
+    const repo = createAdminUserRepository(() => pool, { premiumModes: () => ['live', 'test'] });
+    await repo.list({ page: 1, limit: 10, sort: 'createdAt', status: 'active' });
+    await repo.findById(1);
+    await repo.stats();
+    for (const { sql, params } of calls) {
+      assert.doesNotMatch(sql, /\b(users|user_saved_auctions|payments)\b/, sql);
+      assert.match(sql, /^SELECT\b/);
+      assert.equal(placeholders(sql), params?.length ?? 0, sql);
+    }
+    assert.ok(calls.some((c) => /auctionhub_saved_auctions/.test(c.sql)));
+    assert.ok(calls.some((c) => /auctionhub_refresh_tokens/.test(c.sql)));
   });
 
   test('schemas reject what the SQL builders must never see', () => {

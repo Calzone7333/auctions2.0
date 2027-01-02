@@ -135,7 +135,7 @@ describe('authentication (auctionhub_admins session cookie only)', () => {
     const res = await get(ctx.app, '/api/admin/session', cookie);
     assert.equal(res.status, 200);
     assert.deepEqual(res.body.data.admin, { id: 1, email: 'ops.lead@example.com', fullName: 'Fixture 1', role: 'SUPER_ADMIN' });
-    assert.deepEqual(res.body.data.permissions, ['admin:read', 'users:read']);
+    assert.deepEqual(res.body.data.permissions, ['admin:read', 'users:read', 'admins:read']);
     assert.equal(res.body.data.features.writes, false);
     const raw = JSON.stringify(res.body);
     for (const bad of ['passwordHash', '$2a$', 'sessionVersion', 'failedLogin', 'lockedUntil']) assert.ok(!raw.includes(bad), `leaks ${bad}`);
@@ -313,7 +313,7 @@ describe('approval gates', () => {
     assert.equal(dash.body.data.users.total, 3);
     const usersJson = JSON.stringify(dash.body.data.users);
     for (const pii of ['@', 'Test User', 'fullName', 'email', 'phone']) assert.ok(!usersJson.includes(pii), `dashboard user figures leak ${pii}`);
-    assert.deepEqual((await get(ctx.app, '/api/admin/session', cookie)).body.data.permissions, ['admin:read']);
+    assert.deepEqual((await get(ctx.app, '/api/admin/session', cookie)).body.data.permissions, ['admin:read', 'admins:read']);
   });
 
   test('users/stats: counts only, available with the directory off; never personal data', async () => {

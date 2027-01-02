@@ -76,9 +76,11 @@ test('testers: named accounts only in production; test Premium follows the same 
   assert.equal(live.canCheckout(8), true); assert.deepEqual(live.paidModesFor(7), ['live'], 'after going live, test payments give nobody Premium');
 });
 
-test('Premium from the other application: nobody, except account ids a person verified', () => {
-  const v = (list) => readPaymentsConfig({ ...GOOD, PREMIUM_VERIFIED_USER_IDS: list }).access.otherPremiumVerified;
-  assert.equal(v(undefined)(3), false); assert.equal(v('3')(3), true); assert.equal(v('3')(4), false); assert.equal(v('3,all')(3), false);
+test('Premium from AuctionBank is never carried over (owner decision 31 Dec 2026), even for listed ids', () => {
+  const access = (list) => readPaymentsConfig({ ...GOOD, PREMIUM_VERIFIED_USER_IDS: list }).access;
+  for (const list of [undefined, '3', '3,4', '3,all']) for (const id of [3, 4]) assert.equal(access(list).otherPremiumVerified(id), false, `${list}/${id}`);
+  assert.equal(access(undefined).premiumVerifiedIgnored, false);
+  assert.equal(access('3').premiumVerifiedIgnored, true, 'a set list is reported as ignored');
 });
 
 test('a development process never takes payments on the production database', () => {

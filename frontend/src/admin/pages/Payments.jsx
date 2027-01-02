@@ -58,7 +58,7 @@ export default function Payments() {
 
   return (
     <>
-      <PageHeader title="Payments" description="Purchases on this site, then the other application's orders. Read-only; customer names, emails and phone numbers are never loaded."
+      <PageHeader title="Payments" description="Purchases by Auctions2.0 members on this site, then AuctionBank's orders (a separate system). Read-only; customer names, emails and phone numbers are never loaded."
         actions={<>
           <RefreshButton onClick={reloadSum} loading={sumLoading && Boolean(sum)} />
           <PreviewActionButton icon={RotateCcw}>Refund</PreviewActionButton>
@@ -67,8 +67,8 @@ export default function Payments() {
 
       <Purchases />
 
-      <h2 className="mt-10 mb-1 text-lg">The other application&apos;s orders</h2>
-      <p className="mb-3 text-sm text-slate-600">From the shared payments table. Not part of this site&apos;s revenue, and not accepted as Premium here.</p>
+      <h2 className="mt-10 mb-1 text-lg">AuctionBank orders (separate system)</h2>
+      <p className="mb-3 text-sm text-slate-600">From AuctionBank&apos;s payments table. Not part of this site&apos;s revenue, never linked to an Auctions2.0 member, and not accepted as Premium here.</p>
       {sumError ? <AdminError error={sumError} onRetry={reloadSum} /> : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -78,7 +78,7 @@ export default function Payments() {
               hint="Paid/captured status or a recorded gateway payment id" />
             <StatCard loading={sumLoading} icon={IndianRupee} tone="accent" label="Order value" value={formatINR(sum?.amount)}
               hint={confirmed ? 'All orders, paid or not' : 'Unpaid: no order is confirmed as paid'} />
-            <StatCard loading={sumLoading} icon={UserCheck} label="Accounts with orders" value={formatCount(sum?.linkedAccounts)} hint="Counted, never named" />
+            <StatCard loading={sumLoading} icon={UserCheck} label="AuctionBank accounts with orders" value={formatCount(sum?.linkedAccounts)} hint="Counted, never named" />
           </div>
 
           {sum && sum.total > 0 && confirmed === 0 && (

@@ -30,7 +30,7 @@ export function StatCard({ label, value, hint, icon: Icon, to, tone = 'brand', l
  * Chart panel with a Chart / Table switch, so every figure can also be read as numbers.
  * table: { columns: [{ key, header, align? }], rows: object[] }
  */
-export function ChartCard({ title, description, loading, empty, table, actions, children, className }) {
+export function ChartCard({ title, description, loading, empty, table, actions, children, className, bodyClassName }) {
   const [view, setView] = useState('chart');
   const toggle = table && !loading && !empty && (
     <div className="flex rounded-lg border border-slate-200 p-0.5" role="group" aria-label={`${title} view`}>
@@ -43,7 +43,7 @@ export function ChartCard({ title, description, loading, empty, table, actions, 
     </div>
   );
   return (
-    <Panel title={title} description={description} className={className} actions={<div className="flex items-center gap-2">{actions}{toggle}</div>}>
+    <Panel title={title} description={description} className={className} bodyClassName={bodyClassName} actions={<div className="flex items-center gap-2">{actions}{toggle}</div>}>
       {loading ? <Skeleton className="h-48 w-full" />
         : empty ? <EmptyState title="No data for this period" description="Nothing in the database matches this date range." />
           : view === 'table' ? <MiniTable {...table} /> : children}
@@ -72,10 +72,11 @@ export function MiniTable({ columns, rows }) {
  * Ranked horizontal bars with the label above and the value at the bar's end (direct labels, no legend).
  * items: [{ key, label, value, to?, hint? }]
  */
-export function BarList({ items, valueLabel = 'auctions', format = formatCount }) {
+/** `className` replaces the list's spacing, e.g. to spread a short list over a stretched card. */
+export function BarList({ items, valueLabel = 'auctions', format = formatCount, className = 'space-y-3' }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <ul className="space-y-3">
+    <ul className={className}>
       {items.map((i) => {
         const pct = Math.max((i.value / max) * 100, i.value > 0 ? 1.5 : 0);
         const label = i.to ? <Link to={i.to} className="hover:text-brand-700 hover:underline">{i.label}</Link> : i.label;

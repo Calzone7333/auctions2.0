@@ -1,6 +1,6 @@
 import { CalendarClock, CalendarX2, Crown, Database, Plus, Timer, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatCount, formatDateTime, formatINR } from '@/utils/format';
+import { formatCount, formatDateTime } from '@/utils/format';
 import { adminService } from '../services/adminService';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { ADMIN_PATHS } from '../config';
@@ -12,19 +12,19 @@ import { fillMonthSeries } from '../utils/months';
 export const PLAN_LABELS = { PREMIUM: 'Premium', FREE: 'Free', NOT_SET: 'Not set' };
 
 /**
- * Subscriptions, read-only (GET /api/admin/subscriptions). These are the other application's
- * plans; purchases made here are on the Payments page. A "subscription" is users.account_type (FREE / PREMIUM / empty) plus users.plan_expiry_date.
+ * Subscriptions, read-only (GET /api/admin/subscriptions). Auctions2.0 members (auctionhub_users) and their Premium
+ * from this site's own paid orders (auctionhub_payment_orders). AuctionBank's plan figures are a SEPARATE system:
+ * shown in their own panel, never added to these (owner decision 31 Dec 2026; the two systems' ids overlap).
  * Counts only: no account is named or listed here.
  */
 export default function Subscriptions() {
   const { data: s, error, loading, reload } = useAdminQuery(() => adminService.subscriptions(), []);
-  const { data: pay } = useAdminQuery(() => adminService.paymentSummary().catch(() => null), []);
   const free = s?.byType.find((t) => t.type === 'FREE');
-  const notSet = s?.byType.find((t) => t.type === 'NOT_SET');
+  const bank = s?.auctionBank;
 
   return (
     <>
-      <PageHeader title="Subscriptions" description="Plan status stored on each account by the other application. Counts only. This site accepts it only for accounts a person has verified; purchases made here are on the Payments page."
+      <PageHeader title="Subscriptions" description="Auctions2.0 members and their Premium, from purchases made on this site. Counts only. AuctionBank's plans are a separate system and are shown separately below."
         actions={<>
           <RefreshButton onClick={reload} loading={loading && Boolean(s)} />
           <PreviewActionButton icon={Plus}>New plan</PreviewActionButton>
@@ -34,48 +34,42 @@ export default function Subscriptions() {
       {error ? <AdminError error={error} onRetry={reload} /> : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <StatCard loading={loading} icon={Crown} label="Premium accounts" value={formatCount(s?.premium.accounts)} hint={s ? `of ${formatCount(s.accounts)} accounts` : ' '} />
-            <StatCard loading={loading} icon={CalendarClock} tone="success" label="Premium, expiry ahead" value={formatCount(s?.premium.current)} hint="Plan expiry date is in the future" />
-            <StatCard loading={loading} icon={Timer} tone="accent" label="Expiring in 30 days" value={formatCount(s?.premium.expiringSoon)} hint="Premium accounts" />
-            <StatCard loading={loading} icon={CalendarX2} tone="muted" label="Premium, expiry passed" value={formatCount(s?.premium.expired)} hint="Still marked Premium" />
-            <StatCard loading={loading} icon={UserRound} label="Free accounts" value={formatCount(free?.accounts ?? 0)} />
-            <StatCard loading={loading} icon={UserRound} tone="muted" label="Account type not set" value={formatCount(notSet?.accounts ?? 0)} hint="Empty account type: shown as Not set, not as Free" />
+            <StatCard loading={loading} icon={Crown} label="Premium members now" value={formatCount(s?.premium.current)} hint={s ? `of ${formatCount(s.accounts)} Auctions2.0 members` : ' '} />
+            <StatCard loading={loading} icon={CalendarClock} tone="success" label="Members who have bought Premium" value={formatCount(s?.premium.accounts)} hint="Paid, not refunded" />
+            <StatCard loading={loading} icon={Timer} tone="accent" label="Ending in 30 days" value={formatCount(s?.premium.expiringSoon)} hint="Running Premium periods" />
+            <StatCard loading={loading} icon={CalendarX2} tone="muted" label="Premium ended" value={formatCount(s?.premium.expired)} hint="Bought before, no running period" />
+            <StatCard loading={loading} icon={UserRound} label="Free members" value={formatCount(free?.accounts ?? 0)} />
+            <StatCard loading={loading} icon={Database} tone="muted" label="Order modes counted" value={s ? s.modes.map((m) => m.toUpperCase()).join(' + ') : '—'} hint="TEST counts only while the site is in test mode" />
           </div>
 
           <div className="mt-6 grid gap-6 xl:grid-cols-2">
-            <ChartCard title="Accounts by plan" description="users.account_type" loading={loading} empty={s && !s.accounts}
-              table={s && { columns: [{ key: 'label', header: 'Plan' }, { key: 'accounts', header: 'Accounts', align: 'right', format: formatCount }, { key: 'current', header: 'Expiry ahead', align: 'right', format: formatCount }, { key: 'expired', header: 'Expiry passed', align: 'right', format: formatCount }], rows: s.byType.map((t) => ({ ...t, label: PLAN_LABELS[t.type] ?? t.type })) }}>
-              {s && <BarList valueLabel="accounts" items={s.byType.map((t) => ({ key: t.type, label: PLAN_LABELS[t.type] ?? t.type, value: t.accounts, hint: t.noExpiry === t.accounts ? 'no expiry date' : `${formatCount(t.current)} with expiry ahead` }))} />}
+            <ChartCard title="Members by plan" description="Premium = a running paid Auctions2.0 order" loading={loading} empty={s && !s.accounts}
+              table={s && { columns: [{ key: 'label', header: 'Plan' }, { key: 'accounts', header: 'Members', align: 'right', format: formatCount }],
+                rows: s.byType.map((t) => ({ label: PLAN_LABELS[t.type] ?? t.type, accounts: t.accounts })) }}>
+              {s && <BarList valueLabel="members" items={s.byType.map((t) => ({ key: t.type, label: PLAN_LABELS[t.type] ?? t.type, value: t.accounts }))} />}
             </ChartCard>
-            <ChartCard title="Plan expiry dates" description="Accounts with a plan expiry date, by month" loading={loading} empty={s && !s.expiryByMonth.length}
-              table={s && { columns: [{ key: 'month', header: 'Month' }, { key: 'count', header: 'Accounts', align: 'right', format: formatCount }], rows: s.expiryByMonth }}>
-              {s && <ColumnChart data={fillMonthSeries(s.expiryByMonth)} valueLabel="accounts" height={160} />}
+            <ChartCard title="Premium end dates" description="Members with a paid period, by the month their latest period ends" loading={loading} empty={s && !s.expiryByMonth.length}
+              table={s && { columns: [{ key: 'month', header: 'Month' }, { key: 'count', header: 'Members', align: 'right', format: formatCount }], rows: s.expiryByMonth }}>
+              {s && <ColumnChart data={fillMonthSeries(s.expiryByMonth)} valueLabel="members" height={160} />}
             </ChartCard>
           </div>
 
           <div className="mt-6 grid gap-6 xl:grid-cols-2">
-            <Panel title="Prices seen in checkout orders" description="Distinct order amounts in the payments table. Not a published price list">
-              {!pay ? <p className="text-sm text-slate-500">Payment figures aren&apos;t available.</p> : (
-                <>
-                  <ul className="divide-y divide-slate-100 text-sm">
-                    {pay.pricePoints.map((p) => (
-                      <li key={`${p.amount}-${p.currency}`} className="flex justify-between py-2">
-                        <span className="font-medium tabular-nums">{formatINR(p.amount)}</span>
-                        <span className="text-slate-600">{formatCount(p.count)} order{p.count === 1 ? '' : 's'}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-3 text-xs text-slate-500">
-                    {formatCount(pay.total)} checkouts, {formatCount(pay.withPaymentId)} with a recorded gateway payment. <Link to={ADMIN_PATHS.payments} className="font-medium text-brand-700 hover:text-brand-900">See payments</Link>
-                  </p>
-                </>
+            <Panel title="AuctionBank plans (separate system)" description="Read-only. Not Auctions2.0 members, and never carried over to them">
+              {!bank ? null : !bank.available ? <p className="text-sm text-slate-500">AuctionBank figures aren&apos;t available ({bank.reason}).</p> : (
+                <ul className="divide-y divide-slate-100 text-sm">
+                  <li className="flex justify-between py-2"><span>AuctionBank accounts</span><span className="tabular-nums font-medium">{formatCount(bank.accounts)}</span></li>
+                  {bank.byType.map((t) => (
+                    <li key={t.type} className="flex justify-between py-2"><span>{PLAN_LABELS[t.type] ?? t.type}</span><span className="tabular-nums">{formatCount(t.accounts)}</span></li>
+                  ))}
+                </ul>
               )}
             </Panel>
             <Panel title="Where this comes from">
               <ul className="space-y-2 text-sm text-slate-600">
-                <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />Plan: <code className="text-xs">users.account_type</code> (FREE, PREMIUM or empty).</li>
-                <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />Expiry: <code className="text-xs">users.plan_expiry_date</code>.</li>
-                <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />The other application keeps no plan history, so start dates, renewals and plan names can&apos;t be shown.</li>
+                <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />Members: <code className="text-xs">auctionhub_users</code> (Auctions2.0 sign-ups).</li>
+                <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />Premium: paid, unrefunded <code className="text-xs">auctionhub_payment_orders</code>. Purchases are on the <Link to={ADMIN_PATHS.payments} className="font-medium text-brand-700 hover:text-brand-900">Payments</Link> page.</li>
+                <li className="flex gap-2"><Database className="mt-0.5 size-4 shrink-0 text-slate-400" />AuctionBank Premium is not carried over: the two systems are kept separate.</li>
               </ul>
               {s && <p className="mt-3 text-xs text-slate-400">As of {formatDateTime(s.asOf)}</p>}
             </Panel>
@@ -83,8 +77,7 @@ export default function Subscriptions() {
 
           <div className="mt-6">
             <PreviewNotice title="Plan management: coming after approval">
-              Creating plans, setting prices and extending or ending an account&apos;s plan need new plan tables and a write permission,
-              both waiting for the owner&apos;s decision (backend/docs/admin-management-plan.md §2.4). Nothing on this page changes any account.
+              Extending or ending a member&apos;s Premium needs a write permission that hasn&apos;t been approved. Prices are edited on the Pricing page. Nothing on this page changes any account.
             </PreviewNotice>
           </div>
         </>

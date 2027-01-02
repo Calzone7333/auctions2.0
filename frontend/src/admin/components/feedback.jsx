@@ -98,7 +98,11 @@ export function AdminError({ error, onRetry }) {
   return <ErrorState error={error} onRetry={onRetry} />;
 }
 
-export function RefreshButton({ onClick, loading }) {
+/** `iconOnly` (opt-in): a square icon button named and titled "Refresh" (tooltip on hover); every other page keeps the label. */
+export function RefreshButton({ onClick, loading, iconOnly = false }) {
+  if (iconOnly) {
+    return <Button variant="outline" size="sm" icon={RefreshCw} onClick={onClick} loading={loading} aria-label="Refresh" title="Refresh" className="w-9 px-0!" />;
+  }
   return <Button variant="outline" size="sm" icon={RefreshCw} onClick={onClick} loading={loading}>Refresh</Button>;
 }
 

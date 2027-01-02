@@ -8,26 +8,36 @@ import { AdminError } from './feedback';
 
 /**
  * Table for admin lists.
- *   columns: [{ key, header, render?(row), sortKey?, align?: 'right', className?, hideBelow?: 'sm'|'md'|'lg' }]
+ *   columns: [{ key, header, render?(row), sortKey?, align?: 'right', className?, hideBelow?: 'sm'|'md'|'lg', sticky?: 'right' }]
  *   sort: { key, order } · onSort(sortKey) toggles. Sortable headers are buttons with aria-sort on the <th>.
+ *   sticky: 'right' pins that column (e.g. View) to the right edge while the other columns scroll sideways.
+ *   stickyHeader: the table scrolls inside its own box (up to the window height) and the header row stays on top.
+ * Both are opt-in: tables that don't set them render exactly as before.
  * Loading shows skeleton rows in the table's shape; error and empty states replace the body.
  */
-export function DataTable({ columns, rows, rowKey = (r) => r.id, loading, error, onRetry, sort, onSort, empty, caption }) {
+// Separators are inset shadows: with border-collapse a real border scrolls away from a sticky cell.
+const STICKY_RIGHT = 'sticky right-0 shadow-[inset_1px_0_0_var(--color-slate-200),-6px_0_8px_-6px_rgb(15_23_42/0.12)]';
+const STICKY_HEAD = 'sticky top-0 bg-slate-50 shadow-[inset_0_-1px_0_var(--color-slate-200)]';
+
+export function DataTable({ columns, rows, rowKey = (r) => r.id, loading, error, onRetry, sort, onSort, empty, caption, stickyHeader = false }) {
   const hide = { sm: 'hidden sm:table-cell', md: 'hidden md:table-cell', lg: 'hidden lg:table-cell', xl: 'hidden xl:table-cell' };
   if (error) return <AdminError error={error} onRetry={onRetry} />;
   if (!loading && rows?.length === 0) return empty ?? <EmptyState title="Nothing matches these filters" description="Try removing a filter or searching for something else." />;
+  const pinned = (c) => c.sticky === 'right';
+  const bodyCell = (c) => pinned(c) && cn(STICKY_RIGHT, 'z-[1] bg-slate-50 group-hover:bg-slate-100');
+  const headCell = (c) => cn(stickyHeader && STICKY_HEAD, stickyHeader && 'z-[2]', pinned(c) && cn(STICKY_RIGHT, stickyHeader ? 'z-[3] shadow-[inset_1px_-1px_0_var(--color-slate-200),-6px_0_8px_-6px_rgb(15_23_42/0.12)]' : 'z-[1]', 'bg-slate-50'));
   return (
-    <div className="overflow-x-auto rounded-card border border-slate-200/80 bg-white shadow-card">
+    <div className={cn('rounded-card border border-slate-200/80 bg-white shadow-card', stickyHeader ? 'max-h-[calc(100dvh-7rem)] overflow-auto overscroll-x-contain' : 'overflow-x-auto')}>
       <table className="w-full min-w-[640px] text-left text-sm" aria-busy={loading || undefined}>
         {caption && <caption className="sr-only">{caption}</caption>}
-        <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        <thead className={cn('text-xs font-semibold tracking-wide text-slate-500 uppercase', stickyHeader ? 'bg-slate-50' : 'border-b border-slate-200 bg-slate-50/80')}>
           <tr>
             {columns.map((c) => {
               const active = sort && c.sortKey && sort.key === c.sortKey;
               const ariaSort = active ? (sort.order === 'asc' ? 'ascending' : 'descending') : c.sortKey ? 'none' : undefined;
               const Icon = active ? (sort.order === 'asc' ? ArrowUp : ArrowDown) : ChevronsUpDown;
               return (
-                <th key={c.key} scope="col" aria-sort={ariaSort} className={cn('px-4 py-3 whitespace-nowrap', c.align === 'right' && 'text-right', hide[c.hideBelow])}>
+                <th key={c.key} scope="col" aria-sort={ariaSort} className={cn('px-4 py-3 whitespace-nowrap', c.align === 'right' && 'text-right', hide[c.hideBelow], headCell(c))}>
                   {c.sortKey && onSort ? (
                     <button type="button" onClick={() => onSort(c.sortKey)} className={cn('inline-flex items-center gap-1 rounded uppercase hover:text-brand-900', active && 'text-brand-900')}>
                       {c.header}<Icon aria-hidden className={cn('size-3.5', !active && 'opacity-40')} />
@@ -41,12 +51,12 @@ export function DataTable({ columns, rows, rowKey = (r) => r.id, loading, error,
         <tbody className="divide-y divide-slate-100">
           {loading
             ? Array.from({ length: 8 }, (_, i) => (
-              <tr key={`sk-${i}`}>{columns.map((c) => <td key={c.key} className={cn('px-4 py-3.5', hide[c.hideBelow])}><Skeleton className="h-4 w-full max-w-40" /></td>)}</tr>
+              <tr key={`sk-${i}`}>{columns.map((c) => <td key={c.key} className={cn('px-4 py-3.5', hide[c.hideBelow], bodyCell(c))}><Skeleton className="h-4 w-full max-w-40" /></td>)}</tr>
             ))
             : rows.map((r) => (
-              <tr key={rowKey(r)} className="hover:bg-slate-50/70">
+              <tr key={rowKey(r)} className="group hover:bg-slate-50/70">
                 {columns.map((c) => (
-                  <td key={c.key} className={cn('px-4 py-3 align-middle', c.align === 'right' && 'text-right tabular-nums', c.className, hide[c.hideBelow])}>
+                  <td key={c.key} className={cn('px-4 py-3 align-middle', c.align === 'right' && 'text-right tabular-nums', c.className, hide[c.hideBelow], bodyCell(c))}>
                     {c.render ? c.render(r) : r[c.key] ?? '—'}
                   </td>
                 ))}

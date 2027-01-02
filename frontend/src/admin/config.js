@@ -17,7 +17,9 @@ export const ADMIN_PATHS = {
   blogs: '/admin/blogs',
   blogNew: '/admin/blogs/new',
   blogEdit: (id = ':id') => `/admin/blogs/${id}/edit`,
-  admins: '/admin/admins',
+  /** Admin management: SUPER_ADMIN only (permission admins:read). The old /admin/admins address redirects here. */
+  admins: '/admin/admin-management',
+  insights: '/admin/insights',
   users: '/admin/users',
   user: (id = ':id') => `/admin/users/${id}`,
   banks: '/admin/banks',
@@ -67,7 +69,7 @@ export const ADMIN_NAV = [
   {
     label: 'Administration',
     items: [
-      { to: ADMIN_PATHS.admins, label: 'Admin accounts', icon: 'ShieldCheck' },
+      { to: ADMIN_PATHS.admins, label: 'Admin management', icon: 'ShieldCheck', permission: 'admins:read' },
       { to: ADMIN_PATHS.profile, label: 'Profile', icon: 'UserRound' },
       { to: ADMIN_PATHS.settings, label: 'Settings', icon: 'Settings' },
     ],

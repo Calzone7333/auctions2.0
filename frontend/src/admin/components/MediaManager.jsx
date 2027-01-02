@@ -5,6 +5,7 @@ import { adminService } from '../services/adminService';
 import { useWriteAccess } from '../context/AdminSessionContext';
 import { Panel } from './feedback';
 import { ChangeList, SaveDialogs, useSaveFlow } from './forms';
+import { MediaUpload } from './MediaUpload';
 
 const KINDS = {
   images: { title: 'Image links', singular: 'image', table: 'auction_images', ext: ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif'], placeholder: '/uploads/photo.jpg' },
@@ -78,6 +79,7 @@ function MediaList({ kind, id, links, main, onSaved }) {
         <form noValidate onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <Input label={editing.from == null ? `New ${k.singular} link` : `Change to`} value={editing.to} placeholder={k.placeholder} maxLength={500}
             onChange={(e) => setEditing((p) => ({ ...p, to: e.target.value }))} error={error ?? undefined} required />
+          <MediaUpload kind={kind} onUploaded={(url) => setEditing((p) => ({ ...p, to: url }))} />
           <div className="flex gap-2">
             <Button type="submit" size="sm" variant="accent">{editing.from == null ? 'Add' : 'Change'}</Button>
             <Button type="button" size="sm" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>

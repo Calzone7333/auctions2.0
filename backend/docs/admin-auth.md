@@ -122,6 +122,24 @@ node --env-file=.env scripts/provision-admin.js --email … --name "…" --role 
 - The temporary password is printed **once** to the operator's interactive terminal. `--execute` refuses to run when output is redirected to a file or pipe. It is never written to disk or logs.
 - Run it through the restricted `ADMIN_DB_USER`, never `hado`.
 
+### 5.3 Admin management in the panel (added 31 Dec 2026)
+
+A signed-in, ACTIVE `SUPER_ADMIN` can manage **ADMIN and VIEWER** accounts at *Admin → Admin management* (`/admin/admin-management`).
+This replaces "command line only" for those two roles; `SUPER_ADMIN` accounts stay setup-page or script only.
+
+| Call | Who | Notes |
+|---|---|---|
+| `GET /api/admin/admins` | SUPER_ADMIN | Every account; never the hash or session version |
+| `POST /api/admin/admins` `{ fullName, email, role: ADMIN\|VIEWER, activate? }` | SUPER_ADMIN + `ADMIN_MANAGEMENT_APPROVED` | `201 { admin, temporaryPassword }`. The password is shown once, never stored in clear or logged; `must_change_password = 1`; `DISABLED` unless `activate` |
+| `PATCH /api/admin/admins/:id/role` `{ role: ADMIN\|VIEWER }` | same | Ends that admin's sessions (`session_version + 1`) |
+| `PATCH /api/admin/admins/:id/status` `{ status: ACTIVE\|DISABLED, reason? }` | same | Disabling records `disabled_at`/`disabled_reason` and ends every session |
+
+- 403 `SUPER_ADMIN_REQUIRED` for ADMIN and VIEWER, on reads too. A public-site member token is never read here: 401.
+- 403 `ADMIN_SELF_CHANGE`: nobody changes their own role or status. 403 `ADMIN_TARGET_PROTECTED`: `SUPER_ADMIN` rows can't be changed, so the panel can never remove the last Super Admin. 400 for `SUPER_ADMIN` in a body, or any extra field such as a password.
+- Changes need CSRF, are rate-limited per admin, run under a MySQL named lock, and re-check that the actor is still an active `SUPER_ADMIN` inside that lock.
+- No new database grant: the admin sign-in account already has `SELECT, INSERT, UPDATE` on `auctionhub_admins`. There is no DELETE.
+- Audit (log-only, `[admin-audit]` lines): `admins.create`, `admins.role`, `admins.status`, and for sign-in `admin.login`, `admin.login.failed` (reason code; an unknown email is `adminId: null`, `UNKNOWN_ACCOUNT`), `admin.logout`, `admin.password.change(.failed)`, `admin.setup`. Never an email, password, token or IP address.
+
 ## 6. Settings (`backend/.env`), all off or empty by default
 
 | Variable | Purpose |
@@ -131,6 +149,7 @@ node --env-file=.env scripts/provision-admin.js --email … --name "…" --role 
 | `ADMIN_DB_SERVER_PUBLIC_KEY` or `ADMIN_DB_SSL_CA` (or the shared `DB_SERVER_PUBLIC_KEY` / `DB_SSL_CA`) | **Required.** The MySQL server's RSA public key or CA file from the DBA, so the new `caching_sha2_password` account can sign in without fetching the key over the connection (`dba-requirements.md` §2.3). Missing → `ADMIN_DB_TRANSPORT_NOT_CONFIGURED` |
 | `ADMIN_JWT_SECRET` | ≥ 32 random bytes, different from `JWT_ACCESS_SECRET` |
 | `ADMIN_SETUP_KEY` | One-time setup link for the first Super Admin (§5.1). Empty = off; clear it after use |
+| `ADMIN_MANAGEMENT_APPROVED` | Lets a SUPER_ADMIN create ADMIN/VIEWER accounts and change their role or status (§5.3). `false` → list only, changes 503 |
 | optional | `ADMIN_SESSION_IDLE_MINUTES` (30), `ADMIN_SESSION_MAX_HOURS` (8), `ADMIN_LOCKOUT_FAILURES` (5), `ADMIN_LOCKOUT_MINUTES` (15) |
 
 `ADMIN_PANEL_APPROVED` (docs/admin-panel.md) remains a separate switch for the panel itself.

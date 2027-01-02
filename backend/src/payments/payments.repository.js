@@ -16,13 +16,7 @@ const toOrder = (r) => r && ({ ...r, userId: Number(r.userId), amount: Number(r.
 
 const isDuplicate = (e, key) => e.code === 'ER_DUP_ENTRY' && String(e.message).includes(key);
 
-/** users.plan_expiry_date is in the other application's clock (auth/legacyClock.js); this gives it in UTC. */
-const utcFromLegacy = (tz, col) => (tz === 'SYSTEM'
-  ? [`(${col} - INTERVAL TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) SECOND)`, []]
-  : [`CONVERT_TZ(${col}, ?, '+00:00')`, [tz]]);
-
-export function createPaymentsRepository(getPool, { legacyTimeZone = 'SYSTEM', otherPremiumVerified = () => false } = {}) {
-  const [otherAppEnd, otherAppEndParams] = utcFromLegacy(legacyTimeZone, 'plan_expiry_date');
+export function createPaymentsRepository(getPool) {
   /** Runs fn(conn) in one transaction; any error rolls everything back. A deadlock victim is retried from the start. */
   async function transaction(fn) {
     for (let attempt = 1; ; attempt += 1) {
@@ -61,13 +55,11 @@ export function createPaymentsRepository(getPool, { legacyTimeZone = 'SYSTEM', o
     if (order.amount !== amount || order.currency !== currency) return 'amount_mismatch';
     if (order.status === 'paid') return order.razorpayPaymentId === paymentId ? 'already_paid' : 'extra_payment';
 
-    // A renewal bought early starts when the current period ends, so no paid time is lost: the buyer's paid orders here,
-    // and verified Premium the other application gave that is still running (read only; that table is never written).
+    // A renewal bought early starts when the current period ends, so no paid time is lost. Only this member's own
+    // Auctions2.0 orders count: AuctionBank Premium is never carried over (owner decision 31 Dec 2026; the two
+    // systems' account ids overlap, so `users` is never read here).
     const [[{ now }]] = await conn.query('SELECT UTC_TIMESTAMP(6) AS now');
-    const [[other]] = !otherPremiumVerified(userId) ? [[]] : await conn.query(
-      `SELECT DATE_FORMAT(${otherAppEnd}, '%Y-%m-%d %H:%i:%s.%f') AS endsAt FROM users
-        WHERE id = ? AND account_type = 'PREMIUM' AND plan_expiry_date IS NOT NULL`, [...otherAppEndParams, userId]);
-    const starts = [...orders.filter((o) => o.status === 'paid' && o.mode === mode && !o.refundedAt).map((o) => o.accessEndsAt), other?.endsAt]
+    const starts = orders.filter((o) => o.status === 'paid' && o.mode === mode && !o.refundedAt).map((o) => o.accessEndsAt)
       .filter(Boolean).reduce((a, b) => (b > a ? b : a), now);
     try {
       await conn.query(

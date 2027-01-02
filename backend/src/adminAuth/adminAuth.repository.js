@@ -30,8 +30,8 @@ export function createAdminRepository(getPool) {
     async findByEmail(email) {
       return toAdmin((await q(`SELECT ${COLUMNS} FROM ${ADMIN_TABLE} WHERE email = ? LIMIT 1`, [email]))[0]);
     },
-    async findById(id) {
-      return toAdmin((await q(`SELECT ${COLUMNS} FROM ${ADMIN_TABLE} WHERE id = ? LIMIT 1`, [id]))[0]);
+    async findById(id, tx = { query: q }) {
+      return toAdmin((await tx.query(`SELECT ${COLUMNS} FROM ${ADMIN_TABLE} WHERE id = ? LIMIT 1`, [id]))[0]);
     },
     /**
      * One failed attempt. MySQL applies SET items left to right, so the later CASEs see the new count.
@@ -100,13 +100,13 @@ export function createAdminRepository(getPool) {
       }
     },
 
-    // ---- provisioning (scripts/provision-admin.js only) ---------------------------------
+    // ---- provisioning (scripts/provision-admin.js, and adminManagement.service.js for ADMIN/VIEWER) ----
     /** Also decides whether first-time setup is still open. */
     async countAdmins() {
       return Number((await q(`SELECT COUNT(*) AS n FROM ${ADMIN_TABLE}`))[0].n);
     },
-    async insertAdmin({ email, fullName, passwordHash, role, status, createdBy = null }) {
-      const r = await q(
+    async insertAdmin({ email, fullName, passwordHash, role, status, createdBy = null }, tx = { query: q }) {
+      const r = await tx.query(
         `INSERT INTO ${ADMIN_TABLE}
            (email, full_name, password_hash, role, status, must_change_password,
             password_changed_at, disabled_at, disabled_reason, created_by)
@@ -115,6 +115,58 @@ export function createAdminRepository(getPool) {
         [email, fullName, passwordHash, role, status, status, status, createdBy],
       );
       return Number(r.insertId);
+    },
+
+    // ---- management by a SUPER_ADMIN (adminManagement.service.js, /api/admin/admins) --------
+    /** Every admin account, oldest first. No password hash, no session version. */
+    async listAdmins() {
+      const rows = await q(
+        `SELECT id, email, full_name AS fullName, role, status, must_change_password AS mustChangePassword,
+                (locked_until IS NOT NULL AND locked_until > UTC_TIMESTAMP(6)) AS locked,
+                last_login_at AS lastLoginAt, created_at AS createdAt, created_by AS createdBy,
+                disabled_at AS disabledAt, disabled_reason AS disabledReason
+           FROM ${ADMIN_TABLE} ORDER BY id`,
+      );
+      return rows.map((r) => ({
+        id: Number(r.id), email: r.email, fullName: r.fullName, role: r.role, status: r.status,
+        mustChangePassword: Boolean(Number(r.mustChangePassword)), locked: Boolean(Number(r.locked)),
+        lastLoginAt: r.lastLoginAt ?? null, createdAt: r.createdAt ?? null, createdBy: r.createdBy == null ? null : Number(r.createdBy),
+        disabledAt: r.disabledAt ?? null, disabledReason: r.disabledReason ?? null,
+      }));
+    },
+    /**
+     * Runs `fn(tx)` holding a named lock, so two account changes can never interleave (e.g. two SUPER_ADMINs acting
+     * at once). `tx` has the same query helper on the locked connection.
+     */
+    async withManagementLock(fn) {
+      const conn = await getPool().getConnection();
+      const lock = "CONCAT('ah_admin_manage:', LEFT(DATABASE(), 40))";
+      let locked = false;
+      try {
+        const [[got]] = await conn.query(`SELECT GET_LOCK(${lock}, 10) AS ok`);
+        locked = Number(got?.ok) === 1;
+        if (!locked) throw new Error('Admin account management is busy');
+        return await fn({ query: async (sql, params) => (await conn.query(sql, params))[0] });
+      } finally {
+        if (locked) await conn.query(`SELECT RELEASE_LOCK(${lock})`).catch(() => {});
+        conn.release();
+      }
+    },
+    /** New role; ends that admin's sessions so the change applies at once. → true when the row changed. */
+    async updateRole(id, role, tx = { query: q }) {
+      const r = await tx.query(`UPDATE ${ADMIN_TABLE} SET role = ?, session_version = session_version + 1 WHERE id = ? AND role <> ?`, [role, id, role]);
+      return r.affectedRows === 1;
+    },
+    /**
+     * ACTIVE clears the disabled fields; DISABLED records when and why and ends every session. → true when changed.
+     */
+    async setStatus(id, status, reason, tx = { query: q }) {
+      const r = status === 'ACTIVE'
+        ? await tx.query(`UPDATE ${ADMIN_TABLE} SET status = 'ACTIVE', disabled_at = NULL, disabled_reason = NULL WHERE id = ? AND status <> 'ACTIVE'`, [id])
+        : await tx.query(
+          `UPDATE ${ADMIN_TABLE} SET status = 'DISABLED', disabled_at = UTC_TIMESTAMP(6), disabled_reason = ?, session_version = session_version + 1
+            WHERE id = ? AND status <> 'DISABLED'`, [reason, id]);
+      return r.affectedRows === 1;
     },
 
     // ---- recovery (scripts/provision-admin.js --reset-password / --unlock only; no HTTP route calls these) ----

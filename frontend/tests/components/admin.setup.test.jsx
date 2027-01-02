@@ -1,5 +1,5 @@
 // First Super Admin setup page (/admin/setup#key=…) with a mocked API. No network, no database.
-import { test, expect, vi, beforeEach } from 'vitest';
+import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as fx from './admin.fixtures.jsx';
@@ -20,6 +20,7 @@ const KEY = 'k'.repeat(43);
 const LINK = `/admin/setup#key=${KEY}`;
 const PW = 'Harbour-Lights-2027';
 
+afterEach(() => { vi.unstubAllEnvs(); });
 beforeEach(() => { fx.resetAdminMocks(); adminAuthService.setupStatus.mockReset().mockResolvedValue({ data: { open: true } }); adminAuthService.setup.mockReset(); });
 const heading = () => screen.findByRole('heading', { name: 'Create the Super Admin' }, SLOW);
 async function fill(user, over = {}) {
@@ -52,7 +53,8 @@ test('server field errors appear at the field', async () => {
   at(LINK); await heading(); await fill(user); await user.click(screen.getByRole('button', { name: 'Create Super Admin' }));
   expect(await screen.findByText(/too common/)).toBeTruthy();
 });
-test('no key, a closed setup, or one closed meanwhile → only the normal sign-in page', async () => {
+test('production build: no key, a closed setup, or one closed meanwhile → only the normal sign-in page', async () => {
+  vi.stubEnv('DEV', false);
   const signIn = () => screen.findByRole('heading', { name: 'Administrator sign in' }, SLOW);
   const a = at('/admin/setup'); await signIn(); expect(adminAuthService.setupStatus).not.toHaveBeenCalled(); a.unmount();
   adminAuthService.setupStatus.mockResolvedValueOnce({ data: { open: false } }); const b = at(LINK); await signIn(); expect(screen.queryByLabelText(/Confirm Password/)).toBeNull(); b.unmount();
@@ -63,4 +65,29 @@ test('no key, a closed setup, or one closed meanwhile → only the normal sign-i
 test('the sign-in page never links to setup', async () => {
   at('/admin/login'); await screen.findByRole('heading', { name: 'Administrator sign in' }, SLOW);
   expect([...document.querySelectorAll('a')].some((l) => /setup/.test(l.getAttribute('href') ?? ''))).toBe(false);
+});
+
+test('development build: a link without its key asks for the key; the server still decides', async () => {
+  const user = userEvent.setup();
+  at('/admin/setup');
+  const field = await screen.findByLabelText(/^Setup key/, undefined, SLOW);
+  expect(adminAuthService.setupStatus).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText(/Confirm Password/)).toBeNull();
+  await user.type(field, KEY);
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await heading();
+  expect(adminAuthService.setupStatus).toHaveBeenCalledWith(KEY);
+  expect(loc().hash).toBe('');
+});
+test('development build: a wrong key, or setup already done, shows "not open" and no form', async () => {
+  const user = userEvent.setup();
+  adminAuthService.setupStatus.mockResolvedValue({ data: { open: false } });
+  at(`/admin/setup#key=${'w'.repeat(43)}`);
+  expect(await screen.findByText('Setup is not open', undefined, SLOW)).toBeTruthy();
+  expect(screen.queryByLabelText(/Confirm Password/)).toBeNull();
+  await user.type(screen.getByLabelText(/^Setup key/), 'z'.repeat(43));
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await waitFor(() => expect(adminAuthService.setupStatus).toHaveBeenLastCalledWith('z'.repeat(43)));
+  expect(await screen.findByText('Setup is not open')).toBeTruthy();
+  expect(screen.queryByLabelText(/Confirm Password/)).toBeNull();
 });

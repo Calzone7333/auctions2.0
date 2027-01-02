@@ -1,17 +1,24 @@
 import { Badge } from '@/components/ui';
 
 // Status badges always carry a text label; colour is never the only signal.
+// One colour per status, all from the theme: Upcoming blue, Live gold (with a dot), Completed green, Date TBC grey.
+// Red stays reserved for "Unlisted".
 const AUCTION = {
   upcoming: { tone: 'brand', label: 'Upcoming' },
-  live: { tone: 'success', label: 'Live' },
-  closed: { tone: 'neutral', label: 'Completed' },
-  tbc: { tone: 'warning', label: 'Date TBC' },
+  live: { tone: 'accent', label: 'Live', dot: true },
+  closed: { tone: 'success', label: 'Completed' },
+  tbc: { tone: 'neutral', label: 'Date TBC' },
 };
 export const AUCTION_STATUS_LABELS = Object.fromEntries(Object.entries(AUCTION).map(([k, v]) => [k, v.label]));
 
 export function AuctionStatusBadge({ status }) {
   const s = AUCTION[status] ?? { tone: 'neutral', label: status ?? 'Unknown' };
-  return <Badge tone={s.tone}>{s.label}</Badge>;
+  return (
+    <Badge tone={s.tone}>
+      {s.dot && <span aria-hidden className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" />}
+      {s.label}
+    </Badge>
+  );
 }
 
 export const ListedBadge = ({ listed }) => (listed ? null : <Badge tone="danger">Unlisted</Badge>);

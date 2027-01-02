@@ -127,3 +127,5 @@ export function createWriteSchemas({ mediaHosts = [] } = {}) {
 
 export const idParam = z.object({ id: z.string().regex(/^\d{1,18}$/, 'Use a numeric id.') }).strict();
 export const mediaKindParam = z.object({ id: z.string().regex(/^\d{1,18}$/), kind: z.enum(['images', 'notices']) }).strict();
+/** POST /uploads/:kind (admin.upload.js). */
+export const uploadKindParam = z.object({ kind: z.enum(['images', 'notices']) }).strict();

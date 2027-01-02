@@ -154,7 +154,7 @@ Do each phase in a quiet window. Phases 2–6 can each be undone on their own (t
 | Step | Who | Action | Check | Undo |
 |---|---|---|---|---|
 | **0. Approvals** |
-| 0.1 | Other application's owner | **Written confirmation:** (a) new users with `is_verified=0`, `is_email_verified=0`; shared accounts across both apps; (b) the auction ID format `<4 bank letters or PROP><11 digits>`; (c) whether their caching or re-imports can delay or overwrite AuctionHub edits; (d) permission for AuctionHub to insert and update `auctions`, `auction_images`, `auction_notices` and `blogs`. Blog posts go live on save. | in writing | — |
+| 0.1 | Other application's owner | **Written confirmation:** (a) new users with `is_verified=0`, `is_email_verified=0`; shared accounts across both apps; (b) the auction ID format `<first 4 bank letters (1–3 letters padded with X, e.g. SBIX) or PROP><11 digits>`, the rule in AuctionBank's AuctionController; (c) whether their caching or re-imports can delay or overwrite AuctionHub edits; (d) permission for AuctionHub to insert and update `auctions`, `auction_images`, `auction_notices` and `blogs`. Blog posts go live on save. | in writing | — |
 | 0.2 | Owner | Approve this document and the hosting details (§4) | — | — |
 | **1. Backup** (APPROVAL: DBA access) |
 | 1.1 | DBA | `mysqldump --single-transaction --routines --triggers --set-gtid-purged=OFF aquection_db \| gzip > aquection_db_<date>.sql.gz`, stored encrypted off the server | the file restores into a scratch schema with the same row counts | — |

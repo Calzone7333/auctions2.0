@@ -199,19 +199,20 @@ This writes `backend/db-schema-report.md`, which git ignores and which contains 
 Use three terminals:
 
 ```bash
-# 1. SSH tunnel (see above)
+# 1. SSH tunnel (see above): ONLY for production tools such as db:inspect. Local development does not use it.
 ssh -N -L <LOCAL_PORT>:<MYSQL_HOST>:<MYSQL_PORT> -p <SSH_PORT> <SSH_USER>@<SSH_HOST>
 
 # 2. Backend: http://localhost:5000/api
 cd backend
-npm run dev          # restarts on file changes; production: npm start
+npm run dev          # LOCAL only: loads .env.localcopy and refuses any non-local database (scripts/assert-local-db.mjs)
+                     # production (server only): npm start
 
 # 3. Frontend: http://localhost:5173
 cd frontend
 npm run dev
 ```
 
-The backend loads `backend/.env` automatically. In development the frontend calls `/api/...`, and Vite sends those requests to `http://localhost:5000`.
+Locally, `npm run dev` loads `backend/.env.localcopy` (the sanitized local database on 127.0.0.1:33306) and first runs `scripts/assert-local-db.mjs`, which refuses to start if any database setting points at production, a tunnel port or a privileged account. `backend/.env` is for the production server only (`npm start`); never use it for local development. In development the frontend calls `/api/...`, and Vite sends those requests to `http://localhost:5000`.
 
 **Production build of the frontend:**
 

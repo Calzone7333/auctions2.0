@@ -42,7 +42,7 @@ export const DirectoryOff = () => (
 export default function Users() {
   return (
     <>
-      <PageHeader title="Users" description="Accounts in the shared users table. Read-only: no blocking, role changes or deletion."
+      <PageHeader title="Users" description="Auctions2.0 members (sign-ups on this site). AuctionBank accounts are a separate system and are not listed here. Read-only: no blocking, role changes or deletion."
         actions={<><PreviewActionButton icon={Ban}>Block / unblock</PreviewActionButton><PreviewActionButton icon={Lock}>Unlock</PreviewActionButton></>} />
       <UserStatistics />
       <SavedAuctions />
@@ -66,14 +66,14 @@ function UserStatistics() {
         <RefreshButton onClick={reload} loading={loading && Boolean(s)} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard loading={loading} icon={UsersIcon} label="Registered users" value={formatCount(s?.total)} />
+        <StatCard loading={loading} icon={UsersIcon} label="Auctions2.0 members" value={formatCount(s?.total)} />
         <StatCard loading={loading} icon={UserPlus} tone="success" label="New in 30 days" value={formatCount(s?.newLast30Days)} />
-        <StatCard loading={loading} icon={ShieldCheck} tone="accent" label="Admin role" value={formatCount(s?.admins)} hint="Shared with the other application" />
-        <StatCard loading={loading} icon={Crown} label="Premium" value={formatCount(s?.premium)} to={ADMIN_PATHS.subscriptions} hint="See subscriptions" />
+        <StatCard loading={loading} icon={ShieldCheck} tone="accent" label="Member role ADMIN" value={formatCount(s?.admins)} hint="Has no admin-panel access: admins are separate accounts" />
+        <StatCard loading={loading} icon={Crown} label="Premium now" value={formatCount(s?.premium)} to={ADMIN_PATHS.subscriptions} hint="Running paid Auctions2.0 order" />
         <StatCard loading={loading} icon={Ban} tone="muted" label="Blocked" value={formatCount(s?.blocked)} />
       </div>
       {s?.registrations?.length > 0 && (
-        <ChartCard className="mt-4" title="New registrations" description="Accounts created per month, last 6 months. Counts only"
+        <ChartCard className="mt-4" title="New registrations" description="Auctions2.0 members created per month, last 6 months. Counts only"
           table={{ columns: [{ key: 'month', header: 'Month' }, { key: 'count', header: 'New accounts', align: 'right', format: formatCount }], rows: s.registrations }}>
           <ColumnChart data={s.registrations.map((m) => ({ month: m.month, value: m.count }))} valueLabel="new accounts" height={160} />
         </ChartCard>
@@ -87,7 +87,7 @@ function SavedAuctions() {
   const { data: s, error, loading, reload } = useAdminQuery(() => adminService.saved(), []);
   if (error) return <div className="mt-6"><AdminError error={error} onRetry={reload} /></div>;
   return (
-    <Panel className="mt-6" title="Saved auctions" description={s ? `${formatCount(s.total)} saves of ${formatCount(s.auctions)} auctions by ${formatCount(s.accounts)} account${s.accounts === 1 ? '' : 's'}. Who saved what is never shown` : 'Counts only'}
+    <Panel className="mt-6" title="Saved auctions (Auctions2.0 members)" description={s ? `${formatCount(s.total)} saves of ${formatCount(s.auctions)} auctions by ${formatCount(s.accounts)} account${s.accounts === 1 ? '' : 's'}. Who saved what is never shown` : 'Counts only'}
       actions={<Bookmark className="size-4 text-slate-400" aria-hidden />}>
       {loading ? <LoadingBlock rows={3} /> : !s?.top.length ? <p className="text-sm text-slate-500">No auction has been saved yet.</p> : (
         <ol className="divide-y divide-slate-100">

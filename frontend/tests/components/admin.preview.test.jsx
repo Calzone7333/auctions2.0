@@ -74,7 +74,8 @@ describe('payments (read-only)', () => {
     expect(screen.getByText(/never counted as revenue/)).toBeTruthy();
     expect((await screen.findAllByText('TEST')).length).toBeGreaterThan(0);
     expect(screen.getByText('amount mismatch')).toBeTruthy();
-    expect(screen.getByText('77')).toBeTruthy();
+    // The buyer is an Auctions2.0 member id (auctionhub_users), linked to that member's page.
+    expect(screen.getByRole('link', { name: 'Member #77' }).getAttribute('href')).toBe('/admin/users/77');
     expect(adminService.purchaseEvents).toHaveBeenCalledWith(expect.objectContaining({ review: 'true' }));
   });
 
@@ -105,14 +106,26 @@ describe('payments (read-only)', () => {
   });
 });
 
-describe('subscriptions (derived from account columns)', () => {
-  test('shows plan counts; an empty account type is "Not set", not Free', async () => {
+describe('subscriptions (Auctions2.0 members, AuctionBank apart)', () => {
+  test('member Premium comes from own paid orders; AuctionBank is a separate read-only panel', async () => {
     adminSession();
     at('/admin/subscriptions');
-    expect(await screen.findByText('Account type not set')).toBeTruthy();
-    expect(screen.getAllByText('Premium accounts').length).toBeGreaterThan(0);
-    expect(await screen.findByText(/The other application keeps no plan history/)).toBeTruthy();
+    expect(await screen.findByText('Premium members now')).toBeTruthy();
+    expect(await screen.findByText('of 5 Auctions2.0 members')).toBeTruthy();
+    const bank = screen.getByRole('heading', { name: 'AuctionBank plans (separate system)' }).closest('section') ?? document.body;
+    expect(within(bank).getByText('16')).toBeTruthy();
+    expect(within(bank).getByText('Not set')).toBeTruthy();
+    expect(screen.getByText(/AuctionBank Premium is not carried over/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New plan' }).disabled).toBe(true);
+  });
+
+  test('AuctionBank figures failing does not hide the Auctions2.0 figures', async () => {
+    adminSession();
+    adminService.subscriptions.mockResolvedValue({ data: fx.subscriptionsData({ auctionBank: { available: false, reason: 'not permitted' } }) });
+    at('/admin/subscriptions');
+    expect(await screen.findByText('Premium members now')).toBeTruthy();
+    expect(await screen.findByText(/AuctionBank figures aren.t available \(not permitted\)/)).toBeTruthy();
+    expect(screen.getByText('of 5 Auctions2.0 members')).toBeTruthy();
   });
 });
 
@@ -155,16 +168,74 @@ describe('forms in the preview and with saving off', () => {
     expect(link.getAttribute('href')).toBe('/admin/auctions/new');
   });
 
-  test('admin accounts: no invented accounts; the create form is a disabled preview', async () => {
-    const user = userEvent.setup();
-    preview();
-    adminService.settings.mockResolvedValue({ data: { adminAccounts: { tableExists: false } } });
+});
+
+describe('admin management (Super Admin only)', () => {
+  const ADMINS = [
+    { id: 1, fullName: 'Test Admin', email: 'admin@example.test', role: 'SUPER_ADMIN', status: 'ACTIVE', mustChangePassword: false, locked: false, lastLoginAt: null },
+    { id: 2, fullName: 'Ops Person', email: 'ops@example.test', role: 'ADMIN', status: 'ACTIVE', mustChangePassword: false, locked: false, lastLoginAt: null },
+  ];
+
+  test('an ADMIN sees neither the menu item nor the page, and no account data is requested', async () => {
+    fx.adminSignedIn({ ...fx.ADMIN, id: 2, role: 'ADMIN' });
+    adminSession(['admin:read']);
+    at('/admin/admin-management');
+    expect(await screen.findByText('Super Admin only')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Admin management' })).toBeNull();
+    expect(adminService.admins).not.toHaveBeenCalled();
+  });
+
+  test('SUPER_ADMIN with changes switched off: list only, own and Super Admin rows protected', async () => {
+    adminSession(['admin:read', 'admins:read']);
+    adminService.admins.mockResolvedValue({ data: ADMINS });
+    at('/admin/admin-management');
+    expect(await screen.findByText('Ops Person')).toBeTruthy();
+    expect(screen.getByText('Changes are switched off')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add administrator' })).toBeNull();
+    expect(screen.getByText('Your account')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Disable' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Admin management' })).toBeTruthy();
+  });
+
+  test('the old /admin/admins address redirects to admin management', async () => {
+    adminSession(['admin:read', 'admins:read']);
+    adminService.admins.mockResolvedValue({ data: ADMINS });
     at('/admin/admins');
-    expect(await screen.findByText('No administrator accounts yet')).toBeTruthy();
-    expect(await screen.findByText(/migration 002 is waiting for approval/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Add administrator' }).disabled).toBe(true);
-    await user.click(screen.getByRole('button', { name: /Preview the "Add administrator" form/ }));
-    expect(screen.getByRole('button', { name: /Create account \(coming after approval\)/ }).disabled).toBe(true);
+    expect(await screen.findByText('Ops Person')).toBeTruthy();
+    expect(fx.where.location.pathname).toBe('/admin/admin-management');
+  });
+
+  test('SUPER_ADMIN creates a Viewer after confirming; the temporary password is shown once', async () => {
+    const user = userEvent.setup();
+    adminSession(['admin:read', 'admins:read', 'admins:manage']);
+    adminService.admins.mockResolvedValue({ data: ADMINS });
+    adminService.createAdmin.mockResolvedValue({ data: { admin: { id: 3, fullName: 'New Viewer', email: 'new@example.test', role: 'VIEWER', status: 'DISABLED', mustChangePassword: true }, temporaryPassword: 'Tmp-Once-Only-42a' } });
+    at('/admin/admin-management');
+    await user.click(await screen.findByRole('button', { name: 'Add administrator' }));
+    await user.type(screen.getByLabelText(/^Full name/), 'New Viewer');
+    await user.type(screen.getByLabelText(/^Email/), 'new@example.test');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(adminService.createAdmin).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole('alertdialog');
+    await user.click(within(confirm).getByRole('button', { name: 'Create account' }));
+    expect(adminService.createAdmin).toHaveBeenCalledWith({ fullName: 'New Viewer', email: 'new@example.test', role: 'VIEWER', activate: false });
+    expect((await screen.findByTestId('temporary-password')).textContent).toBe('Tmp-Once-Only-42a');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByText('Tmp-Once-Only-42a')).toBeNull();
+  });
+
+  test('role and status changes ask first, then call the API for that account', async () => {
+    const user = userEvent.setup();
+    adminSession(['admin:read', 'admins:read', 'admins:manage']);
+    adminService.admins.mockResolvedValue({ data: ADMINS });
+    adminService.setAdminStatus.mockResolvedValue({ data: { id: 2, status: 'DISABLED', changed: true } });
+    at('/admin/admin-management');
+    await user.click(await screen.findByRole('button', { name: 'Disable' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Disable Ops Person?')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Disable' }));
+    expect(adminService.setAdminStatus).toHaveBeenCalledWith(2, 'DISABLED', 'other');
+    expect(adminService.setAdminRole).not.toHaveBeenCalled();
   });
 });
 

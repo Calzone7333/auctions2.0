@@ -105,7 +105,7 @@ Before running the file, the DBA should settle these points:
 
 | # | Item |
 |---|---|
-| O1 | Other application's owner confirms the public-ID format (`<4 bank letters or PROP><11 digits>`). |
+| O1 | Other application's owner confirms the public-ID format (`<first 4 bank letters (1–3 letters padded with X, e.g. SBIX) or PROP><11 digits>`, the rule in AuctionBank's AuctionController). |
 | O2 | Other application's owner confirms its caching and re-import behaviour (whether our edits are delayed or overwritten). |
 | O3 | Other application's owner gives permission to modify shared `auctions` and `blogs` rows. Blog posts go live on save. |
 | O4 | Approve migration 002 and the first SUPER_ADMIN (the other session's area). |

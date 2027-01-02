@@ -69,37 +69,34 @@ const legacyFromUtc = (tz, col) => (tz === 'SYSTEM'
 /** Before migrations 004 and 007 (or without the grant) there are no Auctions2.0 purchases to read. */
 const NO_PAYMENTS_TABLE = new Set(['ER_NO_SUCH_TABLE', 'ER_TABLEACCESS_DENIED_ERROR', 'ER_COLUMNACCESS_DENIED_ERROR', 'ER_BAD_FIELD_ERROR']);
 let warnedNoPayments = false;
-const later = (a, b) => (!a ? b : !b ? a : (String(b) > String(a) ? b : a));
 
 /**
  * @param opts.legacyTimeZone  the other application's clock (legacyClock.js)
  * @param opts.paidModesFor    (userId) => which Razorpay modes count for this account (payments/paymentMode.js); default live only
- * @param opts.otherPremiumVerified (userId) => whether a person verified the Premium the other application gave; default nobody
  */
-export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', paidModesFor = () => ['live'], otherPremiumVerified = () => false } = {}) {
+export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', paidModesFor = () => ['live'] } = {}) {
   const q = async (sql, params) => (await getPool().query(sql, params))[0];
   const [cols, colParams] = userColumns(legacyTimeZone);
   const [now, nowParams] = legacyNow(legacyTimeZone);
   const [paidEnd, paidEndParams] = legacyFromUtc(legacyTimeZone, 'MAX(access_ends_at)');
-  const [paidStart, paidStartParams] = legacyFromUtc(legacyTimeZone, 'MIN(access_starts_at)');
 
   /**
    * Premium bought in Auctions2.0 (decision 28 Dec 2026: the shared users table is NOT written). A paid order whose
    * period is running now makes the account PREMIUM here; renewals bought early follow on, so the expiry is the latest
-   * end. A fully refunded order gives nothing. Premium the other application gave (users.account_type /
-   * plan_expiry_date) counts only for a verified account (owner's decision 29 Dec 2026), and is then combined:
-   * whichever runs longer. Read-only.
+   * end. A fully refunded order gives nothing. Read-only.
+   * Premium carry-over is DISABLED (owner decision 31 Dec 2026): neither AuctionBank's `users` nor the stored
+   * auctionhub_users.account_type / plan_expiry_date gives Premium; only this member's own paid orders do.
    */
   async function withPurchasedAccess(stored) {
     if (!stored) return stored;
-    const user = otherPremiumVerified(stored.id) ? stored : { ...stored, accountType: 'FREE', planExpiry: null };
+    const user = { ...stored, accountType: 'FREE', planExpiry: null };
     let row;
     try {
       [row] = await q(
-        `SELECT SUM(access_starts_at <= UTC_TIMESTAMP(6)) AS running, ${paidEnd} AS endsAt, ${paidStart} AS startsAt
+        `SELECT SUM(access_starts_at <= UTC_TIMESTAMP(6)) AS running, ${paidEnd} AS endsAt
            FROM auctionhub_payment_orders
           WHERE user_id = ? AND status = 'paid' AND refunded_at IS NULL AND mode IN (?) AND access_ends_at > UTC_TIMESTAMP(6)`,
-        [...paidEndParams, ...paidStartParams, user.id, paidModesFor(user.id)],
+        [...paidEndParams, user.id, paidModesFor(user.id)],
       );
     } catch (e) {
       if (NO_PAYMENTS_TABLE.has(e.code)) {
@@ -110,13 +107,9 @@ export function createSessionRepository(getPool, { legacyTimeZone = 'SYSTEM', pa
       throw e;
     }
     if (!row?.endsAt) return user;
-    const endsAt = String(row.endsAt).slice(0, 19);
-    const ownPremium = user.accountType === 'PREMIUM';
-    // Running now, or (for Premium the other application gave) starting when that period ends: a purchase made while
-    // that Premium runs is placed after it (payments.repository.js), so the two follow on without a gap.
-    const followsOn = ownPremium && user.planExpiry && String(row.startsAt).slice(0, 19) <= String(user.planExpiry).slice(0, 19);
-    if (!(Number(row.running) > 0) && !followsOn) return user;
-    return { ...user, accountType: 'PREMIUM', planExpiry: ownPremium ? later(user.planExpiry, endsAt) : endsAt };
+    // Premium only while one of this member's own paid periods is running; renewals follow on, so expiry = latest end.
+    if (!(Number(row.running) > 0)) return user;
+    return { ...user, accountType: 'PREMIUM', planExpiry: String(row.endsAt).slice(0, 19) };
   }
 
   return {

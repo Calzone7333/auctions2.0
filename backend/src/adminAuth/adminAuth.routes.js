@@ -16,6 +16,7 @@ import { checkAdminAuthPrerequisites } from './prerequisites.js';
 import { getAdminPool } from './adminDb.js';
 import { createAdminRepository } from './adminAuth.repository.js';
 import { createAdminAuthService, publicAdmin } from './adminAuth.service.js';
+import { createLogAuditSink } from '../admin/admin.audit.js';
 
 /** Default wiring: restricted admin pool, prerequisites cached 30 s. Overridable for tests. */
 export function createDefaultAdminAuthService(cfg = readAdminAuthConfig(), overrides = {}) {
@@ -24,6 +25,7 @@ export function createDefaultAdminAuthService(cfg = readAdminAuthConfig(), overr
     repo: overrides.adminRepo ?? createAdminRepository(() => getAdminPool(cfg)),
     checkPrerequisites: overrides.checkAdminPrerequisites ?? memoizeTtl(() => checkAdminAuthPrerequisites({ cfg, getPool: getAdminPool }), 30_000),
     now: overrides.now,
+    audit: overrides.audit ?? createLogAuditSink(overrides.log),
   });
 }
 
@@ -57,6 +59,7 @@ export function createAdminAuthRouter(overrides = {}) {
     repo: overrides.adminRepo ?? createAdminRepository(() => getAdminPool(cfg)),
     checkPrerequisites: overrides.checkAdminPrerequisites ?? memoizeTtl(() => checkAdminAuthPrerequisites({ cfg, getPool: getAdminPool }), 30_000),
     log: overrides.log,
+    audit: overrides.audit ?? createLogAuditSink(overrides.log),
   });
   const sr = cfg.setupRateLimit;
   const setupCheckLimiter = createRateLimiter({ windowMs: sr.windowMs, limit: sr.check, message: 'Too many attempts. Please wait a few minutes.' });

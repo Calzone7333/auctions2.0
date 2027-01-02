@@ -13,6 +13,10 @@ import { requireAdminSession } from '../middleware/requireAdminSession.js';
 import { createDefaultAdminAuthService } from '../adminAuth/adminAuth.routes.js';
 import { readAdminAuthConfig } from '../adminAuth/adminAuth.config.js';
 import { publicAdmin } from '../adminAuth/adminAuth.service.js';
+import { createAdminRepository } from '../adminAuth/adminAuth.repository.js';
+import { getAdminPool } from '../adminAuth/adminDb.js';
+import { createAdminManagementService } from '../adminAuth/adminManagement.service.js';
+import { adminCreateSchema, adminIdParam, adminRoleSchema, adminStatusSchema } from '../adminAuth/adminAuth.schemas.js';
 import { query } from '../config/db.js';
 import { env } from '../config/env.js';
 import { readAuthConfig } from '../auth/auth.config.js';
@@ -28,9 +32,10 @@ import { createInsightsRepository, createInsightsService } from './admin.insight
 import { createAccountQuery } from './adminReadDb.js';
 import { DEV_PREVIEW_SESSION, devPreviewGuard, readDevPreviewConfig } from './devPreview.js';
 import { createWriteService } from './admin.write.service.js';
-import { createWriteSchemas, idParam, mediaKindParam } from './admin.write.schemas.js';
+import { createWriteSchemas, idParam, mediaKindParam, uploadKindParam } from './admin.write.schemas.js';
 import { createWriterCheck, getWriterPool, readWriterConfig } from './writerDb.js';
 import { createLogAuditSink } from './admin.audit.js';
+import { createUploadHandlers, createUploadStore, readUploadConfig } from './admin.upload.js';
 import { createPricingAdminService } from './pricing.service.js';
 import { planCreate, planIdParam, planUpdate } from './pricing.schemas.js';
 import {
@@ -46,6 +51,8 @@ const ADMIN_ROLES = new Set(['VIEWER', 'ADMIN', 'SUPER_ADMIN']);
 const WRITE_ROLES = new Set(['ADMIN', 'SUPER_ADMIN']);
 /** Subscription prices are the owner's decision: only SUPER_ADMIN may add or edit pricing plans. */
 const PRICING_ROLES = new Set(['SUPER_ADMIN']);
+/** Admin accounts (/admins): SUPER_ADMIN only, reading included. */
+const MANAGEMENT_ROLES = new Set(['SUPER_ADMIN']);
 
 /** Hosts allowed in absolute image/notice links: ADMIN_MEDIA_HOSTS plus the MEDIA_BASE_URL host. */
 function mediaHosts(e = process.env) {
@@ -74,6 +81,8 @@ async function cityVariants(city) {
  *   5. owner approval ADMIN_PANEL_APPROVED   → 503 ADMIN_UNAVAILABLE
  *   6. per-admin rate limit                  → 429 RATE_LIMITED
  *   7. access log line: admin id, method, path, status. No query string, body or personal data.
+ *   /admins (admin accounts): role SUPER_ADMIN for every method → 403 SUPER_ADMIN_REQUIRED · changes also need CSRF,
+ *      ADMIN_MANAGEMENT_APPROVED (→ 503 ADMIN_MANAGEMENT_DISABLED) and their own rate limit. Handled before step 8.
  *   8. POST/PATCH only (Add/Edit, docs/admin-add-edit-plan.md): role ADMIN or SUPER_ADMIN → 403 ADMIN_WRITE_FORBIDDEN
  *      · CSRF + Origin → 403 CSRF_INVALID / ORIGIN_NOT_ALLOWED · ADMIN_WRITES_APPROVED → 503 ADMIN_WRITES_DISABLED
  *      · restricted writer account (writerDb.js: never hado, no DELETE) → 503 ADMIN_WRITER_UNAVAILABLE · write rate limit
@@ -95,7 +104,8 @@ export function createAdminRouter(overrides = {}) {
   const service = overrides.adminService ?? createAdminService({
     cfg: adminCfg,
     auctions: createAdminAuctionRepository(query),
-    users: createAdminUserRepository(() => getAuthPool(authCfg)),
+    // Auctions2.0 members only (auctionhub_users); Premium from Auctions2.0 orders in the modes the site counts now.
+    users: createAdminUserRepository(() => getAuthPool(authCfg), { legacyTimeZone: authCfg.legacyTimeZone, premiumModes: () => authCfg.paidModesFor(0) }),
     getCityVariants: cityVariants,
     getPlaceholders: getPlaceholderImages,
   });
@@ -103,7 +113,7 @@ export function createAdminRouter(overrides = {}) {
   // Plans, payments and saved auctions read through the restricted auctionhub_admin_ro account once configured
   // (ADMIN_READ_DB_*); until then through the main read pool, as before.
   const accountQuery = overrides.accountQuery ?? createAccountQuery({ fallback: query, log });
-  const insights = overrides.insightsService ?? createInsightsService({ repo: createInsightsRepository(query, { accountQuery }), getPlaceholders: getPlaceholderImages });
+  const insights = overrides.insightsService ?? createInsightsService({ repo: createInsightsRepository(query, { accountQuery, premiumModes: () => authCfg.paidModesFor(0) }), getPlaceholders: getPlaceholderImages });
   const purchases = overrides.purchasesService ?? createPurchasesService({ query: accountQuery });
   const devCfg = overrides.devPreviewCfg ?? readDevPreviewConfig();
   const checks = overrides.checks ?? {
@@ -126,7 +136,13 @@ export function createAdminRouter(overrides = {}) {
     readQuery: { query: async (sql, params) => [await query(sql, params)] },
     audit: overrides.audit ?? createLogAuditSink(log),
   });
+  const management = overrides.adminManagementService ?? createAdminManagementService({
+    cfg: adminAuthCfg, repo: createAdminRepository(() => getAdminPool(adminAuthCfg)), audit: overrides.audit ?? createLogAuditSink(log),
+  });
   const schemas = createWriteSchemas({ mediaHosts: overrides.mediaHosts ?? mediaHosts() });
+  /** Photo and notice uploads: ADMIN_UPLOADS_DIR, never UPLOADS_DIR (admin.upload.js). Off until that folder is set. */
+  const uploads = overrides.uploadStore ?? createUploadStore(readUploadConfig());
+  const uploadsReady = () => uploads.problems().then((p) => p.length === 0).catch(() => false);
   /** Why this admin can or can't save: drives the session's features and the forms' disabled state. */
   const writeAccess = async (admin) => {
     const role = WRITE_ROLES.has(admin?.role);
@@ -136,6 +152,8 @@ export function createAdminRouter(overrides = {}) {
       writes: adminCfg.writesApproved && role && writerReady, writesApproved: adminCfg.writesApproved, writeRole: role, writerReady,
       // Pricing plans: their own switch (ADMIN_PRICING_WRITES_APPROVED) and SUPER_ADMIN only.
       pricingWrites: pricingApproved && PRICING_ROLES.has(admin?.role) && writerReady, pricingWritesApproved: pricingApproved,
+      // File uploads also need their own folder; without it admins can still link files already on the media server.
+      uploads: adminCfg.writesApproved && role && writerReady && await uploadsReady(),
     };
   };
 
@@ -144,7 +162,7 @@ export function createAdminRouter(overrides = {}) {
     const ready = (fn) => fn().then((m) => m.length === 0).catch(() => false);
     const [registration, passwordReset] = await Promise.all([ready(checks.registration), ready(checks.passwordReset)]);
     return {
-      adminPanel: { enabled: adminCfg.panelApproved, writesEnabled: adminCfg.writesApproved, pricingWritesEnabled: adminCfg.pricingWritesApproved === true, deleteEnabled: false },
+      adminPanel: { enabled: adminCfg.panelApproved, writesEnabled: adminCfg.writesApproved, pricingWritesEnabled: adminCfg.pricingWritesApproved === true, uploadsConfigured: await uploadsReady(), deleteEnabled: false },
       userDirectory: { enabled: adminCfg.userDirectoryApproved },
       notifications: { enabled: false },
       adminAuth: { idleMinutes: Math.round(adminAuthCfg.jwt.idleTtlSec / 60), maxHours: Math.round(adminAuthCfg.jwt.absoluteTtlSec / 3600) },
@@ -267,10 +285,34 @@ export function createAdminRouter(overrides = {}) {
     const access = await writeAccess(req.admin);
     ok(res, {
       admin: publicAdmin(req.admin),
-      permissions: ['admin:read', ...(adminCfg.userDirectoryApproved ? ['users:read'] : []), ...(access.writes ? ['auctions:write', 'media:write', 'blogs:write'] : []), ...(access.pricingWrites ? ['pricing:write'] : [])],
-      features: { userDirectory: adminCfg.userDirectoryApproved, notifications: false, ...access, delete: false },
+      permissions: ['admin:read', ...(adminCfg.userDirectoryApproved ? ['users:read'] : []), ...(access.writes ? ['auctions:write', 'media:write', 'blogs:write'] : []), ...(access.pricingWrites ? ['pricing:write'] : []),
+        ...(MANAGEMENT_ROLES.has(req.admin.role) ? ['admins:read', ...(adminCfg.managementApproved === true ? ['admins:manage'] : [])] : [])],
+      features: { userDirectory: adminCfg.userDirectoryApproved, notifications: false, ...access, adminManagement: MANAGEMENT_ROLES.has(req.admin.role) && adminCfg.managementApproved === true, delete: false },
     });
   }));
+
+  // ---- Admin accounts (SUPER_ADMIN only). Its own checks; it never reaches the auction writer below. ----
+  const adminsRouter = Router();
+  adminsRouter.use((req, _res, next) => (MANAGEMENT_ROLES.has(req.admin.role)
+    ? next()
+    : next(ApiError.forbidden('Only SUPER_ADMIN accounts can manage admin accounts.', 'SUPER_ADMIN_REQUIRED'))));
+  adminsRouter.get('/', noQuery, asyncHandler(async (_req, res) => ok(res, await management.list())));
+  adminsRouter.use((req, res, next) => (READ_METHODS.has(req.method) ? next() : validate(noQuerySchema)(req, res, next)));
+  adminsRouter.use((req, res, next) => (READ_METHODS.has(req.method) ? next() : (overrides.csrf ?? requireCsrf(adminAuthCfg.corsOrigins))(req, res, next)));
+  adminsRouter.use((req, _res, next) => (READ_METHODS.has(req.method) || adminCfg.managementApproved === true
+    ? next()
+    : next(ApiError.unavailable("Managing admin accounts is switched off. It is waiting for the owner's approval (ADMIN_MANAGEMENT_APPROVED). Nothing was changed.", 'ADMIN_MANAGEMENT_DISABLED'))));
+  const managementLimiter = createRateLimiter({
+    windowMs: 15 * 60_000, limit: limits.management ?? 30, keyGenerator: (req) => `admin-manage:${req.admin.id}`, message: 'Too many account changes in a short time. Please wait a few minutes.',
+  });
+  adminsRouter.use((req, res, next) => (READ_METHODS.has(req.method) ? next() : managementLimiter(req, res, next)));
+  adminsRouter.post('/', validate(adminCreateSchema, 'body'), asyncHandler(async (req, res) => created(res, await management.create(req.admin, req.valid.body))));
+  adminsRouter.patch('/:id/role', validate(adminIdParam, 'params'), validate(adminRoleSchema, 'body'),
+    asyncHandler(async (req, res) => ok(res, await management.setRole(req.admin, req.valid.params.id, req.valid.body.role))));
+  adminsRouter.patch('/:id/status', validate(adminIdParam, 'params'), validate(adminStatusSchema, 'body'),
+    asyncHandler(async (req, res) => ok(res, await management.setStatus(req.admin, req.valid.params.id, req.valid.body.status, req.valid.body.reason))));
+  adminsRouter.use((req, _res, next) => next(ApiError.notFound(`No admin-account route exists at ${req.method} ${req.baseUrl}${req.path}.`, 'NOT_FOUND')));
+  router.use('/admins', adminsRouter);
 
   // ---- Add and Edit (POST/PATCH). Every check runs before any route, so an unknown path still can't skip them. ----
   const writeRouter = Router();
@@ -307,6 +349,8 @@ export function createAdminRouter(overrides = {}) {
     asyncHandler(async (req, res) => created(res, await writes.addMedia(req.admin, req.valid.params.id, req.valid.params.kind, req.valid.body.url))));
   writeRouter.patch('/auctions/:id/:kind', validate(mediaKindParam, 'params'), mediaBody('update'),
     asyncHandler(async (req, res) => ok(res, await writes.updateMedia(req.admin, req.valid.params.id, req.valid.params.kind, req.valid.body))));
+  writeRouter.post('/uploads/:kind', validate(uploadKindParam, 'params'),
+    ...createUploadHandlers({ store: uploads, audit: overrides.audit ?? createLogAuditSink(log) }));
   writeRouter.post('/blogs', validate(schemas.blogCreate, 'body'), asyncHandler(async (req, res) => created(res, await writes.createBlog(req.admin, req.valid.body))));
   writeRouter.patch('/blogs/:id', validate(idParam, 'params'), validate(schemas.blogUpdate, 'body'),
     asyncHandler(async (req, res) => ok(res, await writes.updateBlog(req.admin, req.valid.params.id, req.valid.body))));

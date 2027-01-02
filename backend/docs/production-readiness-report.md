@@ -124,7 +124,7 @@ The AuctionHub public site has **no blog page and no blog API**. Posts saved in 
 | # | Approval | For |
 |---|---|---|
 | X1 | New accounts with `is_verified=0` and `is_email_verified=0` are acceptable, and shared accounts (one email and password for both apps) are agreed | Public sign-in |
-| X2 | Public ID format `<4 bank letters or PROP><11 digits>` for new auctions (O1) | Admin writes |
+| X2 | Public ID format `<first 4 bank letters (1–3 letters padded with X, e.g. SBIX) or PROP><11 digits>`, the rule in AuctionBank's AuctionController for new auctions (O1) | Admin writes |
 | X3 | Their caching and re-import behaviour: whether AuctionHub edits can be delayed or overwritten (O2) | Admin writes |
 | X4 | Permission for AuctionHub to modify shared `auctions` and `blogs` rows. Blog posts go live on save. (O3) | Admin writes |
 

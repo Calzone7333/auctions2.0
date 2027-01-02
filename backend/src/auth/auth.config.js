@@ -67,8 +67,6 @@ export function readAuthConfig(e = process.env) {
     developmentOnProduction: developmentOnProduction(e),
     /** Which orders give this account Premium: live always; test only for a tester while the site is in test mode. */
     paidModesFor: paymentMode.paidModesFor,
-    /** Premium given by the other application counts only for accounts a person has verified (PREMIUM_VERIFIED_USER_IDS). */
-    otherPremiumVerified: paymentMode.otherPremiumVerified,
     /** New accounts: closed in production until REGISTRATION_ENABLED=true; the listed emails may register anyway. */
     registration: {
       open: isProd ? str(e.REGISTRATION_ENABLED) === 'true' : str(e.REGISTRATION_ENABLED) !== 'false',
