@@ -96,7 +96,7 @@ export const adminService = {
   // Read-only insights (backend/src/admin/admin.insights.js). Counts and non-personal fields only.
   /** Headline figures for the dashboard; each part has { available, ... }. */
   platform: () => get('/platform'),
-  /** Plan status derived from users.account_type + plan_expiry_date (no plan tables exist). */
+  /** Auctions2.0 plan status from its own paid orders; AuctionBank's figures separately under `auctionBank`. */
   subscriptions: () => get('/subscriptions'),
   paymentSummary: () => get('/payments/summary'),
   /** Rows without customer name, email, phone or account id; order id cut to its last 4 characters. */
@@ -123,6 +123,16 @@ export const adminService = {
   updateAuction: (id, version, changes) => write('patch', `/auctions/${encodeURIComponent(id)}`, { version, changes }),
   /** kind: 'images' | 'notices' */
   addMedia: (id, kind, url) => write('post', `/auctions/${encodeURIComponent(id)}/${kind}`, { url }),
+  /**
+   * Upload a photo ('images') or sale notice ('notices') file → { data: { url: '/uploads/<uuid>.<ext>', name, type, size } }.
+   * The raw file is the body, with its type as Content-Type (backend/src/admin/admin.upload.js checks the real contents).
+   * Storing a file links it to nothing: save the returned url with createAuction/updateAuction/addMedia/updateMedia.
+   */
+  uploadMedia: async (kind, file, { type, onProgress } = {}) => watch(api.post(`/admin/uploads/${kind}`, file, {
+    headers: { ...(await csrfHeaders()), 'Content-Type': type ?? file.type },
+    timeout: 120_000,
+    onUploadProgress: onProgress ? (e) => e.total && onProgress(Math.round((e.loaded / e.total) * 100)) : undefined,
+  })),
   updateMedia: (id, kind, from, to) => write('patch', `/auctions/${encodeURIComponent(id)}/${kind}`, { from, to }),
   createBlog: (values) => write('post', '/blogs', values),
   updateBlog: (id, version, changes) => write('patch', `/blogs/${encodeURIComponent(id)}`, { version, changes }),
@@ -134,4 +144,15 @@ export const adminService = {
   createPricingPlan: (values) => write('post', '/pricing/plans', values),
   /** Partial edit → plan + changed[] · 409 ADMIN_EDIT_CONFLICT when someone saved first */
   updatePricingPlan: (id, version, changes) => write('patch', `/pricing/plans/${encodeURIComponent(id)}`, { version, ...changes }),
+
+  // Admin accounts (auctionhub_admins). SUPER_ADMIN only on the server (403 SUPER_ADMIN_REQUIRED otherwise); changes also
+  // need ADMIN_MANAGEMENT_APPROVED (503 ADMIN_MANAGEMENT_DISABLED). Always the signed-in API, never the dev preview.
+  /** → [{ id, email, fullName, role, status, mustChangePassword, locked, lastLoginAt, createdAt, createdBy, disabledAt, disabledReason }] */
+  admins: () => watch(api.get('/admin/admins')),
+  /** { fullName, email, role: 'ADMIN'|'VIEWER', activate } → { admin, temporaryPassword } (shown once) · 409 ADMIN_EMAIL_TAKEN */
+  createAdmin: (values) => write('post', '/admins', values),
+  /** role: 'ADMIN'|'VIEWER' → { id, role, changed } */
+  setAdminRole: (id, role) => write('patch', `/admins/${encodeURIComponent(id)}/role`, { role }),
+  /** status: 'ACTIVE'|'DISABLED', reason?: offboarded|security|inactive|other → { id, status, changed } */
+  setAdminStatus: (id, status, reason) => write('patch', `/admins/${encodeURIComponent(id)}/status`, reason ? { status, reason } : { status }),
 };

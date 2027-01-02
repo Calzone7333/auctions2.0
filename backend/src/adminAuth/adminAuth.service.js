@@ -16,7 +16,20 @@ export const publicAdmin = (a) => ({ id: a.id, email: a.email, fullName: a.fullN
  * status ACTIVE, not locked, and the token's session_version equal to the row's. Bumping session_version
  * (sign-out, password change, lock-out, disable) ends every session at once, with no sessions table.
  */
-export function createAdminAuthService({ cfg, repo, checkPrerequisites, now = () => Date.now() }) {
+const AUDIT_TABLE = 'auctionhub_admins';
+const stamp = (ms) => new Date(ms).toISOString().replace('T', ' ').replace('Z', '');
+
+/**
+ * @param deps.audit (entry) => void: admin.audit.js. Sign-in events are audited here, so every caller gets them.
+ *   An audit failure never changes the answer the admin gets.
+ */
+export function createAdminAuthService({ cfg, repo, checkPrerequisites, now = () => Date.now(), audit = () => {} }) {
+  const record = async (action, admin, extra = {}) => {
+    try {
+      await audit({ at: stamp(now()), adminId: admin?.id ?? null, role: admin?.role ?? null, action, table: AUDIT_TABLE, key: admin ? String(admin.id) : null, fields: [], ...extra });
+    } catch (e) { console.error(`[admin-audit] could not record ${action}: ${e.message}`); }
+  };
+  const refuse = async (admin, error) => { await record('admin.login.failed', admin, { outcome: admin ? error.code : 'UNKNOWN_ACCOUNT' }); return error; };
   const key = new TextEncoder().encode(cfg.jwt.secret);
   const { issuer, audience, idleTtlSec, absoluteTtlSec } = cfg.jwt;
   // The dummy must use the configured cost, or unknown emails would answer faster than real ones.
@@ -58,13 +71,14 @@ export function createAdminAuthService({ cfg, repo, checkPrerequisites, now = ()
     async login({ email, password }) {
       await ready();
       const admin = await repo.findByEmail(email);
-      if (!admin) { await verifyPassword(password, await dummy()); throw INVALID(); }
+      if (!admin) { await verifyPassword(password, await dummy()); throw await refuse(null, INVALID()); }
       // Locked: refuse without checking the password, so a lock can't be used to test guesses.
-      if (admin.locked) throw new ApiError(423, 'Too many failed attempts. Try again later.', undefined, 'ADMIN_LOCKED');
-      if (!(await verifyPassword(password, admin.passwordHash))) { await repo.recordFailure(admin.id, cfg.lockout); throw INVALID(); }
-      if (admin.status !== 'ACTIVE') throw ApiError.forbidden('This admin account is disabled.', 'ADMIN_DISABLED');
+      if (admin.locked) throw await refuse(admin, new ApiError(423, 'Too many failed attempts. Try again later.', undefined, 'ADMIN_LOCKED'));
+      if (!(await verifyPassword(password, admin.passwordHash))) { await repo.recordFailure(admin.id, cfg.lockout); throw await refuse(admin, INVALID()); }
+      if (admin.status !== 'ACTIVE') throw await refuse(admin, ApiError.forbidden('This admin account is disabled.', 'ADMIN_DISABLED'));
       await repo.recordSuccess(admin.id);
       const session = await issue(admin, Math.floor(now() / 1000));
+      await record('admin.login', admin);
       return { admin: publicAdmin(admin), mustChangePassword: admin.mustChangePassword, ...session };
     },
 
@@ -96,6 +110,7 @@ export function createAdminAuthService({ cfg, repo, checkPrerequisites, now = ()
     /** Signs this admin out everywhere (there is no per-device session record by design). */
     async logout(admin) {
       await repo.bumpSessionVersion(admin.id);
+      await record('admin.logout', admin);
     },
 
     /** Requires the current password. Ends all sessions, then issues a new one for this browser. */
@@ -103,12 +118,14 @@ export function createAdminAuthService({ cfg, repo, checkPrerequisites, now = ()
       await ready();
       if (!(await verifyPassword(currentPassword, admin.passwordHash))) {
         await repo.recordFailure(admin.id, cfg.lockout);
+        await record('admin.password.change.failed', admin, { outcome: 'WRONG_CURRENT_PASSWORD' });
         throw ApiError.badRequest('Your current password is incorrect.', [{ field: 'currentPassword', issue: 'Your current password is incorrect.' }]);
       }
       const hash = await hashPassword(password, cfg.bcryptCost);
       await repo.changePassword(admin.id, hash);
       const fresh = await repo.findById(admin.id);
       const session = await issue(fresh, Math.floor(now() / 1000));
+      await record('admin.password.change', fresh, { fields: ['password'] });
       return { admin: publicAdmin(fresh), mustChangePassword: false, ...session };
     },
   };

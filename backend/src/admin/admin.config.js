@@ -30,6 +30,13 @@ export function readAdminConfig(e = process.env) {
      * Selling at the published prices is a further, separate approval (PRICING_APPROVED).
      */
     pricingWritesApproved: bool(e.ADMIN_PRICING_WRITES_APPROVED),
+    /**
+     * Owner approval for a SUPER_ADMIN to create ADMIN/VIEWER accounts and change their role or status from the panel
+     * (/api/admin/admins; adminManagement.service.js). Default OFF: the list still shows for a SUPER_ADMIN, every
+     * change answers 503 ADMIN_MANAGEMENT_DISABLED. Uses the admin sign-in account (SELECT/INSERT/UPDATE on
+     * auctionhub_admins only), not the writer. SUPER_ADMIN accounts are never created or changed through it.
+     */
+    managementApproved: bool(e.ADMIN_MANAGEMENT_APPROVED),
   };
 }
 

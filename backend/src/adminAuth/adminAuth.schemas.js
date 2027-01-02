@@ -25,14 +25,16 @@ export const adminPasswordField = text('Create a password.')
   .refine((p) => !COMMON_PASSWORDS.has(p.toLowerCase()), { error: 'This password is too common. Choose a different one.' });
 
 const NAME_RE = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
+export const adminNameField = text('Enter your full name.')
+  .transform((s) => s.trim().replace(/\s+/g, ' '))
+  .pipe(z.string()
+    .min(2, { error: 'Name must be at least 2 characters.' })
+    .max(100, { error: 'Name must be 100 characters or fewer.' })
+    .regex(NAME_RE, { error: 'Use letters, spaces, dots, apostrophes or hyphens only.' }));
+
 /** First SUPER_ADMIN: exactly these four fields. The role is never accepted from the browser (any other field → 400). */
 export const adminSetupSchema = strict({
-  fullName: text('Enter your full name.')
-    .transform((s) => s.trim().replace(/\s+/g, ' '))
-    .pipe(z.string()
-      .min(2, { error: 'Name must be at least 2 characters.' })
-      .max(100, { error: 'Name must be 100 characters or fewer.' })
-      .regex(NAME_RE, { error: 'Use letters, spaces, dots, apostrophes or hyphens only.' })),
+  fullName: adminNameField,
   email: adminEmailField,
   password: adminPasswordField,
   confirmPassword: text('Re-enter your password.'),
@@ -61,3 +63,20 @@ export const adminChangePasswordSchema = strict({
     if (v.currentPassword === v.password) ctx.addIssue({ code: 'custom', path: ['password'], message: 'Choose a password different from the current one.' });
   })
   .transform(({ currentPassword, password }) => ({ currentPassword, password }));
+
+// ---- Admin account management (SUPER_ADMIN only; adminManagement.service.js) ----------------
+/** Only ADMIN or VIEWER: SUPER_ADMIN is rejected here (400) before the service would refuse it (403). No password field. */
+const managedRole = z.enum(['ADMIN', 'VIEWER'], { error: 'Choose ADMIN or VIEWER.' });
+export const adminIdParam = strict({ id: z.string().regex(/^[1-9]\d{0,17}$/, { error: 'Invalid admin id.' }) });
+export const adminCreateSchema = strict({
+  fullName: adminNameField,
+  email: adminEmailField,
+  role: managedRole,
+  /** Default false: new accounts start DISABLED and are activated deliberately (migration 002). */
+  activate: z.boolean({ error: 'Must be true or false.' }).optional().default(false),
+});
+export const adminRoleSchema = strict({ role: managedRole });
+export const adminStatusSchema = strict({
+  status: z.enum(['ACTIVE', 'DISABLED'], { error: 'Choose ACTIVE or DISABLED.' }),
+  reason: z.enum(['offboarded', 'security', 'inactive', 'other'], { error: 'Choose a reason.' }).optional(),
+}).transform((v) => ({ status: v.status, reason: v.status === 'DISABLED' ? (v.reason ?? 'other') : null }));

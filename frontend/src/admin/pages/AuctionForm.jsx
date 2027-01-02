@@ -9,6 +9,7 @@ import { useWriteAccess } from '../context/AdminSessionContext';
 import { ADMIN_PATHS } from '../config';
 import { AdminError, BackLink, DetailList, LoadingBlock, PageHeader, Panel } from '../components/feedback';
 import { ChangeList, SaveDialogs, TextArea, WriteStatus, useSaveFlow } from '../components/forms';
+import { MediaUpload } from '../components/MediaUpload';
 
 /**
  * Add and Edit an auction (table `auctions`). One field per column the server accepts
@@ -181,10 +182,16 @@ function FormBody({ rec, editing, back, onReload }) {
             </div>
             <p className="mt-3 text-xs text-slate-500">Dates and times are Indian Standard Time.</p>
           </Panel>
-          <Panel title="Images and notice" description="Links to files already on the media server. Uploading files isn't available.">
-            <div className="grid gap-4">
-              <Input maxLength={500} {...field('imageUrl')} placeholder="/uploads/photo.jpg" hint="A /uploads/… path, or an https link on the media host" />
-              <Input maxLength={500} {...field('noticeUrl')} placeholder="/uploads/sale-notice.pdf" hint="PDF or image of the bank's sale notice" />
+          <Panel title="Images and notice" description="Upload a file, or link one already on the media server. Uploaded files are kept only when you save.">
+            <div className="grid gap-5">
+              <div className="space-y-2">
+                <Input maxLength={500} {...field('imageUrl')} placeholder="/uploads/photo.jpg" hint="A /uploads/… path, or an https link on the media host" />
+                <MediaUpload kind="images" onUploaded={(url) => setV((p) => ({ ...p, imageUrl: url }))} />
+              </div>
+              <div className="space-y-2">
+                <Input maxLength={500} {...field('noticeUrl')} placeholder="/uploads/sale-notice.pdf" hint="PDF or image of the bank's sale notice" />
+                <MediaUpload kind="notices" onUploaded={(url) => setV((p) => ({ ...p, noticeUrl: url }))} />
+              </div>
             </div>
             {editing && <p className="mt-3 text-xs text-slate-500">More photos and notices are managed on the auction page.</p>}
           </Panel>

@@ -41,6 +41,18 @@ export const useWriteAccess = () => {
 };
 
 /**
+ * Whether this administrator can upload photo/notice FILES right now, and if not, why. Needs everything saving needs,
+ * plus the server's own upload folder (ADMIN_UPLOADS_DIR). Linking files already on the media server still works without it.
+ */
+export const useUploadAccess = () => {
+  const write = useWriteAccess();
+  const f = useAdminSession()?.features ?? {};
+  if (!write.canWrite) return write;
+  return f.uploads === true ? { canWrite: true, reason: null }
+    : { canWrite: false, uploadsOff: true, reason: 'File uploads are not set up on this server yet (ADMIN_UPLOADS_DIR). You can still link files already on the media server.' };
+};
+
+/**
  * Whether this administrator can change PRICING PLANS right now, and if not, why. Pricing has its own switch
  * (ADMIN_PRICING_WRITES_APPROVED), independent of ADMIN_WRITES_APPROVED, and is SUPER_ADMIN only. From the server's
  * session; the server re-checks on every save.

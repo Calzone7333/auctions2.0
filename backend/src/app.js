@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { existsSync, statSync } from 'node:fs';
+import path from 'node:path';
 import routes from './routes/index.js';
 import { uploadsRouter } from './media/uploads.js';
 import { payments } from './payments/payments.routes.js';
@@ -27,6 +28,14 @@ if (env.uploadsDir) {
   try { isDir = existsSync(env.uploadsDir) && statSync(env.uploadsDir).isDirectory(); } catch { isDir = false; }
   if (isDir) app.use('/uploads', uploadsRouter(env.uploadsDir));
   else console.warn('[uploads] UPLOADS_DIR is set but is not a folder this process can read; /uploads stays off.');
+}
+// Files uploaded through the admin panel: their own folder (ADMIN_UPLOADS_DIR, admin/admin.upload.js), served at the same
+// /uploads/<name> with the same read-only rules. Names are random UUIDs, so they never clash with the files above.
+{
+  const own = (process.env.ADMIN_UPLOADS_DIR ?? '').trim();
+  let isDir = false;
+  try { isDir = Boolean(own) && existsSync(own) && statSync(own).isDirectory(); } catch { isDir = false; }
+  if (isDir && path.resolve(own) !== path.resolve(env.uploadsDir || '.')) app.use('/uploads', uploadsRouter(own));
 }
 
 app.use(notFound);

@@ -17,7 +17,7 @@ const closed = () => ApiError.forbidden('Admin setup is closed.', 'ADMIN_SETUP_C
  *      the first one exists this is closed for good, even if ADMIN_SETUP_KEY is left in place or that admin is disabled.
  * The key is compared before anything else, so without it nothing is read from the database.
  */
-export function createAdminSetupService({ cfg, repo, checkPrerequisites, log = (line) => console.info(line) }) {
+export function createAdminSetupService({ cfg, repo, checkPrerequisites, log = (line) => console.info(line), audit = () => {}, now = () => Date.now() }) {
   const assertKey = (key) => {
     if (!cfg.setupKeyReady || !timingSafeEqual(digest(key), digest(cfg.setupKey))) throw closed();
   };
@@ -42,6 +42,10 @@ export function createAdminSetupService({ cfg, repo, checkPrerequisites, log = (
       const id = await repo.createFirstSuperAdmin({ email, fullName, passwordHash });
       if (!id) throw closed();
       log(`[admin-setup] first SUPER_ADMIN created: admin #${id}. Setup is now closed; remove ADMIN_SETUP_KEY.`);
+      try {
+        await audit({ at: new Date(now()).toISOString().replace('T', ' ').replace('Z', ''), adminId: id, role: 'SUPER_ADMIN', action: 'admin.setup',
+          table: 'auctionhub_admins', key: String(id), fields: ['email', 'fullName', 'password', 'role'] });
+      } catch (e) { log(`[admin-audit] could not record admin.setup: ${e.message}`); }
       return { admin: publicAdmin({ id, email, fullName, role: 'SUPER_ADMIN' }), nextStep: 'LOGIN' };
     },
   };

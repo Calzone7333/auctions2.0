@@ -15,11 +15,13 @@ export const USER = { id: 2, fullName: 'Test User', email: 'user@example.test', 
 export const PASSWORD = 'Harbour-Lights-2027';
 export const err = (status, code, message = 'error') => Object.assign(new Error(message), { status, code });
 
-export const auth = { session: null, onChange: () => {}, admin: null, permissions: ['admin:read', 'users:read'], writes: false, pricingWrites: false };
+export const auth = { session: null, onChange: () => {}, admin: null, permissions: ['admin:read', 'users:read'], writes: false, pricingWrites: false, uploads: false };
 /** Turns saving on, as the server would for an ADMIN/SUPER_ADMIN with ADMIN_WRITES_APPROVED and a ready writer account. */
 export const allowWrites = (on = true) => { auth.writes = on; };
 /** Turns pricing-plan saving on, as the server would with ADMIN_PRICING_WRITES_APPROVED and a ready writer account. */
 export const allowPricingWrites = (on = true) => { auth.pricingWrites = on; };
+/** Turns file uploads on, as the server would with saving allowed and ADMIN_UPLOADS_DIR set (needs allowWrites too). */
+export const allowUploads = (on = true) => { auth.uploads = on; };
 /** Public-site sign-in (users table). Has no effect on the admin panel. */
 export const signedInAs = (user) => { auth.session = user ? { accessToken: 'test-token', user } : null; };
 /** Admin sign-in (the server would have set the ah_admin cookie). */
@@ -58,7 +60,8 @@ export const adminServiceModule = {
   adminService: Object.fromEntries(
     ['session', 'dashboard', 'auctions', 'auction', 'banks', 'categories', 'report', 'userStats', 'users', 'user', 'notifications', 'settings',
       'platform', 'subscriptions', 'paymentSummary', 'payments', 'purchaseSummary', 'purchases', 'purchaseEvents', 'mediaSummary', 'media', 'saved', 'blogs',
-      'auctionRecord', 'blog', 'createAuction', 'updateAuction', 'addMedia', 'updateMedia', 'createBlog', 'updateBlog']
+      'auctionRecord', 'blog', 'createAuction', 'updateAuction', 'addMedia', 'updateMedia', 'uploadMedia', 'createBlog', 'updateBlog',
+      'admins', 'createAdmin', 'setAdminRole', 'setAdminStatus']
       .map((k) => [k, vi.fn()]),
   ),
 };
@@ -130,6 +133,7 @@ export function resetAdminMocks() {
   auth.permissions = ['admin:read', 'users:read'];
   auth.writes = false;
   auth.pricingWrites = false;
+  auth.uploads = false;
   sessionEndedListeners.clear();
   const a = adminServiceModule.adminService;
   const aa = adminServiceModule.adminAuthService;
@@ -159,7 +163,7 @@ export function resetAdminMocks() {
     const p = auth.permissions;
     const writeRole = ['ADMIN', 'SUPER_ADMIN'].includes(auth.admin.admin.role);
     const features = { userDirectory: p.includes('users:read'), notifications: false, writes: auth.writes && writeRole, writesApproved: auth.writes, writeRole, writerReady: auth.writes || auth.pricingWrites,
-      pricingWrites: auth.pricingWrites && auth.admin.admin.role === 'SUPER_ADMIN', pricingWritesApproved: auth.pricingWrites, delete: false };
+      pricingWrites: auth.pricingWrites && auth.admin.admin.role === 'SUPER_ADMIN', pricingWritesApproved: auth.pricingWrites, uploads: auth.uploads && auth.writes && writeRole, delete: false };
     return { data: { admin: auth.admin.admin, permissions: p, features } };
   });
   a.dashboard.mockResolvedValue(dashboardData());
@@ -210,14 +214,13 @@ export const paymentRow = (over = {}) => ({
   orderRef: '…Ab12', gatewayPaymentRecorded: false, linkedAccount: true, ...over,
 });
 export const subscriptionsData = (over = {}) => ({
-  source: 'users.account_type + users.plan_expiry_date', accounts: 5,
-  premium: { accounts: 1, current: 1, expired: 0, expiringSoon: 0, noExpiry: 0 },
-  byType: [
-    { type: 'PREMIUM', accounts: 1, noExpiry: 0, current: 1, expired: 0, expiringSoon: 0 },
-    { type: 'FREE', accounts: 3, noExpiry: 3, current: 0, expired: 0, expiringSoon: 0 },
-    { type: 'NOT_SET', accounts: 1, noExpiry: 1, current: 0, expired: 0, expiringSoon: 0 },
-  ],
-  expiryByMonth: [{ month: '2030-04', count: 1 }], planTablesExist: false, asOf: '2026-12-25T12:00:00+05:30', ...over,
+  source: 'Auctions2.0 auctionhub_users + paid auctionhub_payment_orders', modes: ['live'], accounts: 5,
+  premium: { accounts: 2, current: 1, expired: 1, expiringSoon: 0, noExpiry: 0 },
+  byType: [{ type: 'PREMIUM', accounts: 1 }, { type: 'FREE', accounts: 4 }],
+  expiryByMonth: [{ month: '2030-04', count: 1 }], byMode: [{ mode: 'live', orders: 2 }], planTablesExist: true,
+  auctionBank: { available: true, source: 'AuctionBank users (separate system, read-only)', accounts: 16, premium: { accounts: 2 },
+    byType: [{ type: 'PREMIUM', accounts: 2 }, { type: 'FREE', accounts: 13 }, { type: 'NOT_SET', accounts: 1 }] },
+  asOf: '2026-12-25T12:00:00+05:30', ...over,
 });
 /** Fills every insight call with a harmless default so pages that load several of them render. */
 export const insightDefaults = () => {
@@ -238,7 +241,7 @@ export const insightDefaults = () => {
   s.auctionRecord.mockResolvedValue({ data: auctionRecordData() });
   s.blog.mockResolvedValue({ data: blogRecordData() });
   const off = async () => { throw err(503, 'ADMIN_WRITES_DISABLED', 'Adding and editing are switched off.'); };
-  for (const k of ['createAuction', 'updateAuction', 'addMedia', 'updateMedia', 'createBlog', 'updateBlog']) s[k].mockImplementation(off);
+  for (const k of ['createAuction', 'updateAuction', 'addMedia', 'updateMedia', 'uploadMedia', 'createBlog', 'updateBlog']) s[k].mockImplementation(off);
 };
 
 /** GET /api/admin/auctions/:id/record: stored values exactly as they are, plus the edit version. */
