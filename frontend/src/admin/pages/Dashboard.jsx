@@ -57,9 +57,9 @@ export default function Dashboard() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard loading={loading} icon={Gavel} label="Total auctions" value={formatCount(t?.auctions)} hint={t ? `${formatCount(t.inactive)} unlisted from the public site` : ' '} to={ADMIN_PATHS.auctions} />
             <StatCard loading={loading} icon={CalendarClock} label="Upcoming" value={formatCount(t?.upcoming)} hint="Auction date still ahead" to={auctionsLink({ status: 'upcoming', sort: 'auctionDate', order: 'asc' })} />
-            <StatCard loading={loading} icon={Radio} tone="success" label="Live now" value={formatCount(t?.live)} hint="Auction window open today" to={auctionsLink({ status: 'live' })} />
-            <StatCard loading={loading} icon={CheckCircle2} tone="muted" label="Completed" value={formatCount(t?.completed)} hint="Auction date has passed" to={auctionsLink({ status: 'past' })} />
-            <StatCard loading={loading} icon={CalendarX2} tone="accent" label="Date to be confirmed" value={formatCount(t?.dateTbc)} hint="No auction date recorded" to={auctionsLink({ status: 'tbc' })} />
+            <StatCard loading={loading} icon={Radio} tone="accent" label="Live now" value={formatCount(t?.live)} hint="Auction window open today" to={auctionsLink({ status: 'live' })} />
+            <StatCard loading={loading} icon={CheckCircle2} tone="success" label="Completed" value={formatCount(t?.completed)} hint="Auction date has passed" to={auctionsLink({ status: 'past' })} />
+            <StatCard loading={loading} icon={CalendarX2} tone="muted" label="Date to be confirmed" value={formatCount(t?.dateTbc)} hint="No auction date recorded" to={auctionsLink({ status: 'tbc' })} />
             <StatCard loading={loading} icon={Landmark} label="Banks" value={formatCount(t?.banks)} hint={t ? `${formatCount(t.withoutBank)} auctions have no bank recorded` : ' '} to={ADMIN_PATHS.banks} />
             <StatCard loading={loading} icon={Shapes} label="Categories in use" value={t ? (t.categoriesTotal ? `${t.categories} of ${t.categoriesTotal}` : formatCount(t.categories)) : '—'} hint="Grouped from property types" to={ADMIN_PATHS.categories} />
             <UsersCard loading={loading} users={d?.users} />
@@ -67,16 +67,18 @@ export default function Dashboard() {
 
           <PlatformSection />
 
-          <div className="mt-6 grid gap-6 xl:grid-cols-3">
-            <ChartCard className="xl:col-span-2" title="Auctions per month" description={`By auction date · ${d?.trend?.range ? `${formatDate(d.trend.range.from)} – ${formatDate(d.trend.range.to)}` : ''}`}
+          {/* lg: two columns (short cards span both); xl: three. Cards in a row share its height, so the short Status list is spread
+              over its card and the long activity list scrolls inside its card instead of stretching the bank and city charts. */}
+          <div className="mt-6 grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+            <ChartCard className="lg:col-span-2" title="Auctions per month" description={`By auction date · ${d?.trend?.range ? `${formatDate(d.trend.range.from)} – ${formatDate(d.trend.range.to)}` : ''}`}
               loading={loading} empty={d && !d.trend.months.some((m) => m.total)}
               table={d && { columns: [{ key: 'month', header: 'Month' }, { key: 'total', header: 'Auctions', align: 'right', format: formatCount }, { key: 'upcoming', header: 'Upcoming', align: 'right', format: formatCount }, { key: 'completed', header: 'Completed', align: 'right', format: formatCount }], rows: d.trend.months }}>
               {d && <ColumnChart data={d.trend.months.map((m) => ({ month: m.month, value: m.total }))} current={today().slice(0, 7)} />}
             </ChartCard>
 
-            <ChartCard title="Status" description={`Auctions by status · ${rangeText}`} loading={loading} empty={d && !d.statusDistribution.length}
+            <ChartCard className="flex flex-col lg:col-span-2 xl:col-span-1" bodyClassName="flex-1" title="Status" description={`Auctions by status · ${rangeText}`} loading={loading} empty={d && !d.statusDistribution.length}
               table={d && { columns: [{ key: 'label', header: 'Status' }, { key: 'count', header: 'Auctions', align: 'right', format: formatCount }], rows: d.statusDistribution }}>
-              {d && <BarList items={d.statusDistribution.map((s) => ({ key: s.key, label: s.label, value: s.count, to: auctionsLink({ status: s.key === 'closed' ? 'past' : s.key }) }))} />}
+              {d && <BarList className="flex h-full flex-col justify-between gap-3" items={d.statusDistribution.map((s) => ({ key: s.key, label: s.label, value: s.count, to: auctionsLink({ status: s.key === 'closed' ? 'past' : s.key }) }))} />}
             </ChartCard>
 
             <ChartCard title="Top banks" description={`Auctions per bank · ${rangeText}`} loading={loading} empty={d && !d.topBanks.length}
@@ -90,16 +92,19 @@ export default function Dashboard() {
               {d && <BarList items={d.topCities.map((c) => ({ key: c.key, label: c.label, value: c.total, hint: `${formatCount(c.upcoming)} upcoming`, to: auctionsLink({ city: c.key }) }))} />}
             </ChartCard>
 
-            <Panel title="Recent auction activity" description="Most recently added or updated listings">
+            <Panel className="flex flex-col lg:col-span-2 xl:col-span-1" bodyClassName="py-1 xl:min-h-72 xl:flex-1 xl:overflow-y-auto xl:overscroll-contain xl:[contain:size]"
+              title="Recent auction activity" description="Most recently added or updated listings">
               {loading ? <LoadingBlock rows={5} /> : (
                 <ActivityList items={d?.recentActivity} render={(a) => (
-                  <li key={a.id} className="flex items-start justify-between gap-3 py-2.5">
+                  <li key={a.id} className="flex items-start justify-between gap-3 py-2">
                     <div className="min-w-0">
                       <RecordLink to={ADMIN_PATHS.auction(a.id)} className="block truncate text-sm font-medium text-brand-950 hover:text-brand-700">{a.title}</RecordLink>
                       <p className="truncate text-xs text-slate-500">{[a.bankName, a.city, formatINRCompact(a.reservePrice)].filter(Boolean).join(' · ')}</p>
-                      <p className="text-xs text-slate-400">Updated {formatDate(a.updatedAt)}</p>
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1"><AuctionStatusBadge status={a.status} /><ListedBadge listed={a.listed} /></div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <div className="flex gap-1"><AuctionStatusBadge status={a.status} /><ListedBadge listed={a.listed} /></div>
+                      <p className="text-xs whitespace-nowrap text-slate-400">Updated {formatDate(a.updatedAt)}</p>
+                    </div>
                   </li>
                 )} />
               )}

@@ -392,6 +392,38 @@ describe('auction management', () => {
 
 describe('other modules', () => {
 
+  test('images & notices: View Details opens a popup listing every notice file type with its count; it closes', async () => {
+    const user = userEvent.setup();
+    adminSession();
+    const noticeTypes = [{ type: 'pdf', count: 2100 }, { type: 'png', count: 60 }, { type: 'jpg', count: 40 }, { type: 'webp', count: 7 }, { type: 'crdownload', count: 3 }, { type: 'unknown', count: 2 }];
+    adminService.mediaSummary.mockResolvedValue({ data: { auctions: 10, mainImage: 6, placeholderImage: 2, noticeColumn: 4, withGallery: 1, withNoticeFiles: 4, withoutPhoto: 5, withoutNotice: 3, imageFiles: 1, noticeFiles: 2212, noticeTypes } });
+    at('/admin/media');
+    const open = await screen.findByRole('button', { name: 'View Details' });
+    expect(screen.queryByRole('group', { name: /Notice file types view/ })).toBeNull(); // the Chart / Table toggle is gone
+    await waitFor(() => expect(open.disabled).toBe(false));
+    expect(screen.queryByText(/most common/)).toBeNull(); // no summary line in the card
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    expect(refresh.getAttribute('title')).toBe('Refresh');
+    expect(refresh.textContent).toBe(''); // icon only
+    const header = ['Refresh', 'Upload files', 'Remove'].map((name) => screen.getByRole('button', { name }));
+    expect(header[0].compareDocumentPosition(header[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header[1].compareDocumentPosition(header[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const calls = adminService.mediaSummary.mock.calls.length;
+    await user.click(refresh);
+    await waitFor(() => expect(adminService.mediaSummary.mock.calls.length).toBe(calls + 1));
+    await waitFor(() => expect(open.disabled).toBe(false));
+    await user.click(open);
+    const dialog = await screen.findByRole('dialog', { name: 'Notice File Types' });
+    const cells = within(dialog).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent));
+    expect(cells).toEqual([['PDF', '2,100', '94.9%'], ['PNG', '60', '2.7%'], ['JPG', '40', '1.8%'], ['WEBP', '7', '0.3%'], ['CRDOWNLOAD', '3', '0.1%'], ['UNKNOWN', '2', '<0.1%']]);
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(open);
+    await screen.findByRole('dialog', { name: 'Notice File Types' });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   test('users: without users:read nothing is requested and the page explains why', async () => {
     adminSession(['admin:read']);
     at('/admin/users');

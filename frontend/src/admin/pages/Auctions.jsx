@@ -38,7 +38,7 @@ export const AUCTION_CSV = [
 export const auctionColumns = [
   { key: 'id', header: 'ID', sortKey: 'id', className: 'text-slate-500 tabular-nums', render: (a) => a.id },
   {
-    key: 'title', header: 'Property', sortKey: 'title', className: 'max-w-xs',
+    key: 'title', header: 'Property', sortKey: 'title', className: 'min-w-56 max-w-xs',
     render: (a) => (
       <div className="min-w-0">
         <RecordLink to={ADMIN_PATHS.auction(a.id)} className="block truncate font-medium text-brand-950 hover:text-brand-700">{a.title}</RecordLink>
@@ -46,13 +46,13 @@ export const auctionColumns = [
       </div>
     ),
   },
-  { key: 'bank', header: 'Bank', sortKey: 'bank', hideBelow: 'md', className: 'max-w-48 truncate', render: (a) => a.bankName ?? <span className="text-slate-400">Not recorded</span> },
-  { key: 'city', header: 'City', sortKey: 'city', hideBelow: 'lg', render: (a) => a.city ?? '—' },
-  { key: 'reserve', header: 'Reserve price', sortKey: 'reservePrice', align: 'right', render: (a) => formatINR(a.reservePrice) },
-  { key: 'date', header: 'Auction date', sortKey: 'auctionDate', hideBelow: 'sm', className: 'whitespace-nowrap', render: (a) => formatAuctionDate(a.auctionDate, false) },
-  { key: 'status', header: 'Status', render: (a) => <div className="flex flex-wrap gap-1"><AuctionStatusBadge status={a.status} /><ListedBadge listed={a.listed} /></div> },
+  { key: 'bank', header: 'Bank', sortKey: 'bank', className: 'min-w-36 max-w-48 truncate', render: (a) => a.bankName ?? <span className="text-slate-400">Not recorded</span> },
+  { key: 'city', header: 'City', sortKey: 'city', className: 'whitespace-nowrap', render: (a) => a.city ?? '—' },
+  { key: 'reserve', header: 'Reserve price', sortKey: 'reservePrice', align: 'right', className: 'whitespace-nowrap', render: (a) => formatINR(a.reservePrice) },
+  { key: 'date', header: 'Auction date', sortKey: 'auctionDate', className: 'whitespace-nowrap', render: (a) => formatAuctionDate(a.auctionDate, false) },
+  { key: 'status', header: 'Status', className: 'min-w-32', render: (a) => <div className="flex flex-wrap gap-1"><AuctionStatusBadge status={a.status} /><ListedBadge listed={a.listed} /></div> },
   {
-    key: 'actions', header: <span className="sr-only">Actions</span>, align: 'right',
+    key: 'actions', header: 'View', align: 'right', sticky: 'right', className: 'w-px whitespace-nowrap',
     render: (a) => <RecordLink to={ADMIN_PATHS.auction(a.id)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50" aria-label={`View auction ${a.id}`}><Eye className="size-3.5" />View</RecordLink>,
   },
 ];
@@ -121,6 +121,7 @@ export default function Auctions() {
 
       <DataTable
         caption="Auctions"
+        stickyHeader
         columns={auctionColumns}
         rows={data ?? []}
         loading={loading}

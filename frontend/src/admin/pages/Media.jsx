@@ -1,12 +1,13 @@
-import { FileText, ImageOff, Images, Upload, FileX2, Trash2, Image as ImageIcon } from 'lucide-react';
-import { Badge } from '@/components/ui';
+import { useState } from 'react';
+import { FileText, ImageOff, Images, Upload, FileX2, Trash2, Image as ImageIcon, ListTree } from 'lucide-react';
+import { Badge, Button, Modal } from '@/components/ui';
 import { formatCount } from '@/utils/format';
 import { adminService } from '../services/adminService';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { useUrlState } from '../hooks/useUrlState';
 import { ADMIN_PATHS } from '../config';
 import { AdminError, PageHeader, RecordLink, RefreshButton } from '../components/feedback';
-import { BarList, ChartCard, StatCard } from '../components/charts';
+import { MiniTable, StatCard } from '../components/charts';
 import { DataTable, FilterBar, FilterSelect, SearchInput, TableFooter } from '../components/data';
 import { AuctionStatusBadge, ListedBadge } from '../components/badges';
 import { PreviewActionButton } from '../components/preview';
@@ -30,7 +31,7 @@ const columns = [
       : <span className="grid size-12 place-items-center rounded-md border border-dashed border-slate-300 text-slate-400"><ImageOff className="size-4" aria-hidden /></span>),
   },
   {
-    key: 'title', header: 'Auction',
+    key: 'title', header: 'Auction', className: 'min-w-56',
     render: (a) => (
       <div className="min-w-0">
         <RecordLink to={ADMIN_PATHS.auction(a.id)} className="block max-w-80 truncate font-medium text-brand-950 hover:text-brand-700">{a.title}</RecordLink>
@@ -39,15 +40,15 @@ const columns = [
     ),
   },
   {
-    key: 'photo', header: 'Main photo',
+    key: 'photo', header: 'Main photo', className: 'whitespace-nowrap',
     render: (a) => (a.mainImage ? <Badge tone="success">Own photo</Badge> : a.placeholderImage ? <Badge tone="neutral">Generic placeholder</Badge> : <span className="text-slate-500">None</span>),
   },
   { key: 'gallery', header: 'Gallery', align: 'right', render: (a) => formatCount(a.galleryImages) },
   {
-    key: 'notice', header: 'Sale notice', hideBelow: 'sm',
+    key: 'notice', header: 'Sale notice', className: 'whitespace-nowrap',
     render: (a) => (a.noticeFiles ? `${formatCount(a.noticeFiles)} file${a.noticeFiles === 1 ? '' : 's'}` : a.noticeColumn ? 'Link on record' : <span className="text-slate-500">None</span>),
   },
-  { key: 'status', header: 'Status', hideBelow: 'md', render: (a) => <div className="flex flex-wrap gap-1"><AuctionStatusBadge status={a.status} /><ListedBadge listed={a.listed} /></div> },
+  { key: 'status', header: 'Status', className: 'min-w-32', render: (a) => <div className="flex flex-wrap gap-1"><AuctionStatusBadge status={a.status} /><ListedBadge listed={a.listed} /></div> },
 ];
 
 /**
@@ -61,7 +62,7 @@ export default function Media() {
     <>
       <PageHeader title="Images & notices" description="Photos and sale-notice links attached to auctions. Add or change links on each auction's page; the files themselves live on the media host."
         actions={<>
-          <RefreshButton onClick={reload} loading={loading && Boolean(m)} />
+          <RefreshButton iconOnly onClick={reload} loading={loading && Boolean(m)} />
           <PreviewActionButton icon={Upload} reason="Uploading files isn't available: files are stored on the media host. Add links on an auction's page.">Upload files</PreviewActionButton>
           <PreviewActionButton icon={Trash2} reason="Deleting is not available in the admin panel.">Remove</PreviewActionButton>
         </>} />
@@ -74,18 +75,56 @@ export default function Media() {
             <StatCard loading={loading} icon={FileText} label="With notice files" value={formatCount(m?.withNoticeFiles)} hint={m ? `${formatCount(m.noticeFiles)} files · ${formatCount(m.noticeColumn)} have a notice link on the record` : ' '} />
             <StatCard loading={loading} icon={FileX2} tone="muted" label="Without a photo" value={formatCount(m?.withoutPhoto)} hint={m ? `${formatCount(m.withoutNotice)} have no sale notice` : ' '} />
           </div>
-          <div className="mt-6 grid gap-6 xl:grid-cols-3">
-            <ChartCard title="Notice file types" description="By file extension" loading={loading} empty={m && !m.noticeTypes.length}
-              table={m && { columns: [{ key: 'type', header: 'Type' }, { key: 'count', header: 'Files', align: 'right', format: formatCount }], rows: m.noticeTypes }}>
-              {m && <BarList valueLabel="files" items={m.noticeTypes.map((t) => ({ key: t.type, label: t.type.toUpperCase(), value: t.count }))} />}
-            </ChartCard>
-            <div className="xl:col-span-2">
-              <MediaTable />
-            </div>
+          <NoticeTypes loading={loading} summary={m} />
+          {/* Full content width: the table scrolls inside its own box (sideways and, with a sticky header, downwards). */}
+          <div className="mt-6 min-w-0">
+            <MediaTable />
           </div>
         </>
       )}
     </>
+  );
+}
+
+/**
+ * Notice file extensions and their counts (m.noticeTypes from GET /api/admin/media/summary), listed in a popup.
+ * Header-only card (same card classes as Panel): title, subtitle and the View Details button.
+ */
+function NoticeTypes({ loading, summary: m }) {
+  const [open, setOpen] = useState(false);
+  const types = m?.noticeTypes ?? [];
+  const listed = types.reduce((sum, t) => sum + t.count, 0); // share of the files listed here, for the percentage column only
+  const rows = types.map((t) => ({ type: t.type.toUpperCase(), count: t.count, share: listed ? (t.count / listed) * 100 : 0 }));
+  return (
+    <section className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-slate-200/80 bg-white px-5 py-4 shadow-card">
+      <div>
+        <h2 className="text-base">Notice file types</h2>
+        <p className="mt-0.5 text-xs text-slate-500">By file extension</p>
+      </div>
+      <Button variant="outline" size="sm" icon={ListTree} onClick={() => setOpen(true)} disabled={loading || !types.length}
+        title={!loading && !types.length ? 'No notice files recorded yet' : undefined}>View Details</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Notice File Types" icon={FileText}
+        description={`${formatCount(types.length)} file type${types.length === 1 ? '' : 's'} · ${formatCount(m?.noticeFiles)} notice files in total`}>
+        <MiniTable rows={rows} columns={[
+          { key: 'type', header: 'File extension' },
+          { key: 'count', header: 'Files', align: 'right', format: formatCount },
+          { key: 'share', header: 'Share', align: 'right', format: (v) => <SharePercent value={v} /> },
+        ]} />
+      </Modal>
+    </section>
+  );
+}
+
+/** Percentage with a small bar (the admin chart colour, brand-500); the number is always shown as text. */
+function SharePercent({ value }) {
+  const text = value > 0 && value < 0.1 ? '<0.1%' : `${value.toFixed(1)}%`;
+  return (
+    <span className="inline-flex items-center justify-end gap-2">
+      <span aria-hidden className="hidden h-1.5 w-16 rounded-full bg-slate-100 sm:block">
+        <span className="block h-1.5 rounded-full bg-brand-500" style={{ width: `${Math.max(value, value > 0 ? 2 : 0)}%` }} />
+      </span>
+      <span className="w-12 tabular-nums">{text}</span>
+    </span>
   );
 }
 
@@ -100,7 +139,7 @@ function MediaTable() {
         <FilterSelect className="sm:col-span-2" label="Visibility" value={s.listed} onChange={(listed) => update({ listed })}
           options={[{ value: 'all', label: 'Listed and unlisted' }, { value: 'active', label: 'Listed' }, { value: 'inactive', label: 'Unlisted' }]} />
       </FilterBar>
-      <DataTable caption="Auction media" columns={columns} rows={data ?? []} loading={loading} error={error} onRetry={reload} />
+      <DataTable caption="Auction media" columns={columns} rows={data ?? []} loading={loading} error={error} onRetry={reload} stickyHeader />
       <TableFooter meta={meta} onPage={(page) => update({ page })} onLimit={(limit) => update({ limit })} />
     </>
   );
