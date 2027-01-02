@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // Creates ONE Admin Panel account in auctionhub_admins, or recovers an existing one. See docs/admin-auth.md.
 //
-//   node --env-file=.env scripts/provision-admin.js --email ops@example.com --name "Ops Lead" --role SUPER_ADMIN [--activate]
+//   node --env-file=.env.localcopy scripts/provision-admin.js --email ops@example.com --name "Ops Lead" --role SUPER_ADMIN [--activate]
 //        → dry run: validates and checks prerequisites, writes NOTHING, shows no secrets
 //   … add --execute to create the account (only when the owner has approved and every prerequisite passes)
 //
 //
 // Recovery of an existing account (server command line ONLY; there is no web page or API for this):
-//   node --env-file=.env scripts/provision-admin.js --reset-password --email owner@example.com [--execute]
+//   node --env-file=.env.localcopy scripts/provision-admin.js --reset-password --email owner@example.com [--execute]
 //        → new temporary password, shown once on this terminal; must be changed at the next sign-in;
 //          also clears any lock and signs the account out everywhere
-//   node --env-file=.env scripts/provision-admin.js --unlock --email owner@example.com [--execute]
+//   node --env-file=.env.localcopy scripts/provision-admin.js --unlock --email owner@example.com [--execute]
 //        → clears the failed-attempt count and the 15-minute lock; password and sessions unchanged
 // The per-email sign-in rate limit is held in the server's memory; it clears after 15 minutes or a server restart.
 //
@@ -20,6 +20,7 @@ import { checkAdminAuthPrerequisites } from '../src/adminAuth/prerequisites.js';
 import { closeAdminDb, getAdminPool } from '../src/adminAuth/adminDb.js';
 import { createAdminRepository } from '../src/adminAuth/adminAuth.repository.js';
 import { buildProvisioningPlan, describePlan, parseArgs, runProvisioning, runRecovery } from '../src/adminAuth/provisioning.js';
+import { localDbProblems } from './assert-local-db.mjs';
 
 const HELP = [
   'Usage: provision-admin.js --email <email> --name "<full name>" [--role VIEWER|ADMIN|SUPER_ADMIN] [--activate] [--execute]',
@@ -57,6 +58,17 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) { console.log(HELP); return 0; }
   const cfg = readAdminAuthConfig();
+  // Outside the production server, only the local test MySQL may be used (backend/.env says NODE_ENV=development but
+  // points at production through a tunnel, so NODE_ENV alone is not enough). The production server is Linux; on a
+  // Windows developer PC the guard applies even with NODE_ENV=production (e.g. a copied server .env).
+  if (process.env.NODE_ENV !== 'production' || process.platform === 'win32') {
+    const unsafe = localDbProblems();
+    if (unsafe.length) {
+      console.error('Refusing: not a safe local database configuration. Use --env-file=.env.localcopy locally.');
+      for (const p of unsafe) console.error(`  - ${p}`);
+      return 2;
+    }
+  }
   if (args.execute && !process.stdout.isTTY) {
     console.error('Refusing --execute without an interactive terminal: the one-time password must not end up in a log or pipe.');
     return 2;
